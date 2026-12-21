@@ -41,7 +41,7 @@ func main() {
 	g := grammar.New("numbers")
 
 	// a single number, e.g. 1.2e+42, .3, 11, 42., 3.1415
-	g.Add("NUMBER", `
+	number := `
 	  [+-]?                   // first, match an optional sign
 	  (?:                     // then match f.p. mantissas or integer:
 	      \d+ \. \d+          // mantissa of the form a.b
@@ -50,15 +50,23 @@ func main() {
 	    | \d+                 // or integer of the form a
 	  )
 	  (?: [eE] [+-]? \d+ )?   // finally, optionally match an exponent
-	`)
+	`
 
 	// two or more numbers, separated by whitespace
-	g.Add("NUMBERS", `
+	numbers := `
 	  ^
 	    ${NUMBER}             // start with a number
 	    (?: \s+ ${NUMBER} )+  // followed by one or more numbers
 	  $
-	`)
+	`
+
+	if err := g.Add("NUMBER", number); err != nil {
+		panic(err)
+	}
+
+	if err := g.Add("NUMBERS", numbers); err != nil {
+		panic(err)
+	}
 
 	if err := g.Compile(); err != nil {
 		panic(err)
@@ -74,8 +82,8 @@ func main() {
 }
 ```
 
-The error handling of `Add` is left out for brevity, see the
-[examples](https://pkg.go.dev/github.com/gaissmai/grammar#pkg-examples).
+More [examples](https://pkg.go.dev/github.com/gaissmai/grammar#pkg-examples)
+are in the package documentation.
 
 ## API
 
@@ -90,12 +98,20 @@ The error handling of `Add` is left out for brevity, see the
 | `(g) Pattern(name)`              | returns the final pattern string of a rule, all subrules interpolated |
 | `Trim(pattern)`                  | removes comments and whitespace, without building a grammar           |
 
-Rule names are identifiers like `NUMBER` or `ipv4_octet`. Any number of rules
-can be added, dependent or independent, as long as there are no cyclic
-dependencies. After `Compile` the grammar is read-only and safe for
-concurrent use. `Compile` must be called exactly once, `Add`, `AddVerbatim` or
-a second `Compile` after `Compile` are logic errors and panic, also after a
-failed `Compile`. Fix the rules in the source code instead.
+Rule names are ASCII identifiers like `NUMBER` or `ipv4_octet`: a letter or
+underscore, followed by letters, digits or underscores. Any number of rules can
+be added, dependent or independent, as long as there are no cyclic
+dependencies. The zero value of `Grammar` is ready to use, `New` just sets a
+name for the error messages.
+
+After `Compile` the grammar is read-only and safe for concurrent use.
+`Compile` must be called exactly once, `Add`, `AddVerbatim` or a second
+`Compile` after `Compile` are logic errors and panic, also after a failed
+`Compile`. Fix the rules in the source code instead.
+
+The regexp returned by `Rx` and `MustRx` is shared by all callers. Don't call
+its `Longest` method, this would change the rule for all callers and is a
+data race. Compile your own copy from `Pattern` instead.
 
 ## Rules in detail
 
@@ -155,6 +171,14 @@ place of use:
 * A named capture group `(?P<name>...)` in a subrule used more than once
   appears more than once in the result. Go regexp allows this,
   `SubexpIndex` returns the leftmost one.
+* Flags like `(?i)` at the start of a subrule apply to the rest of the
+  parent rule after the placeholder, too. Use the scoped form `(?i:...)`.
+* `Add` removes whitespace also inside character classes: `[a-z ]` becomes
+  `[a-z]`. Write `[a-z\ ]` or `[a-z\x20]` for a space in a class.
+* `//` is a comment also inside a character class: `[^//]` becomes `[^`.
+  Write `[^\/]` instead.
+* `${ A }` works with `Add`, the spaces are trimmed, but not with
+  `AddVerbatim`, write `${A}` there.
 
 ## Errors
 
@@ -172,7 +196,8 @@ grammar "G", rules ONE -> TWO -> TRE -> ONE: has cyclic reference
 ## Compatibility
 
 The module is at v0, minor releases may contain breaking changes. They are
-listed in the [release notes](https://github.com/gaissmai/grammar/releases).
+listed in the [CHANGELOG](CHANGELOG.md) and in the
+[release notes](https://github.com/gaissmai/grammar/releases).
 
 ## License
 

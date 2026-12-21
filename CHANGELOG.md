@@ -9,7 +9,10 @@ The module is at v0, minor releases may contain breaking changes.
 
 - `Compile` must be called exactly once. `Add`, `AddVerbatim` or a second
   `Compile` after `Compile` are logic errors and panic, also after a failed
-  `Compile`. Before, they returned an error.
+  `Compile`. Before, they returned an error, and after a `Compile` that
+  failed because of a missing subrule, the subrule could be added and
+  `Compile` called again successfully. This is no longer possible, fix the
+  rules in the source code instead.
 - Error messages changed. All errors wrap an exported sentinel error now,
   test with `errors.Is` instead of comparing message strings, see "Added".
   A cyclic dependency is reported as path, e.g.
@@ -28,6 +31,8 @@ The module is at v0, minor releases may contain breaking changes.
   initialization of global variables.
 - `Pattern(name)` returns the final pattern string of a rule with all
   subrules interpolated, for debugging or another regexp engine.
+- The zero value of `Grammar` is ready to use, `New` just sets the name
+  for the error messages. Before, `Add` on the zero value panicked.
 
 ### Fixed
 
@@ -60,7 +65,10 @@ The module is at v0, minor releases may contain breaking changes.
 - Documented: a `\Q` in a subrule must be closed with `\E`, placeholders
   are replaced also inside `\Q...\E`, a literal `${X}` is written as
   `\$\{X\}`, every rule must be a valid regexp by itself, the whitespace
-  set removed by `Trim` is the one of `\s`, duplicate named capture groups.
+  set removed by `Trim` is the one of `\s`, duplicate named capture groups,
+  flags like `(?i)` in subrules, whitespace and `//` inside character
+  classes, the allowed rule names, and that the regexp returned by `Rx` is
+  shared, don't call its `Longest` method.
 - `AddVerbatim` is delimited from `Add`: use it for an existing regexp
   that should be taken over unchanged.
 
