@@ -20,10 +20,19 @@
   	  ^
   	    ${NUMBER}        // start with number
   	    (?:              // don't capture
-  	      \s+ ${NUMBER}  // followed by one ore more numbers, separated by whitespace
+  	      \s+ ${NUMBER}  // followed by one or more numbers, separated by whitespace
   	    )+
   	 $
   	`
+   The interpolation is a plain text substitution, like a macro.
+   Group a subrule with (?:...) if it must act as a unit, either in the
+   subrule itself or at the place of use: with A = `a|b` the rule `^${A}$`
+   becomes `^a|b$`, write A = `(?:a|b)` or `^(?:${A})$` instead.
+   Plain substitution allows subrules as fragments of a character
+   class, e.g. A = `a-f` in `[${A}]`. A \Q in a subrule must be closed
+   with \E, otherwise it quotes the rest of the rule.
+   Placeholders are replaced everywhere, also inside \Q...\E.
+   For a literal ${X} write \$\{X\} outside of \Q...\E.
 */
 // Any number of rules can be added to a grammar, dependent or independent,
 // as long as there are no cyclic dependencies.
@@ -33,6 +42,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 )
 
 var (
@@ -53,29 +63,101 @@ func (name ruleName) isValid() bool {
 	return rxMatchSubRuleStrict.MatchString(string(name))
 }
 
-// substitute/interploate ${SUBRULE} with final string.
+// substitute/interpolate ${SUBRULE} with final string.
 type replaceMap map[ruleName]string
 
 var (
-	// regexps for trim.
-	rxComment = regexp.MustCompile(`(?m://.*$)`)
-	rxSpaces  = regexp.MustCompile(`\s+`)
-
 	// regexps for interpolation.
 	rxGrepSubRuleRelaxed = regexp.MustCompile(Trim(`\$\{ (?P<SUBRULE> [^{}]+ ) \}`))
 	rxMatchSubRuleStrict = regexp.MustCompile(Trim(`^ [a-zA-Z_] \w* $`))
 )
 
-// Trim removes all comments and whitespace from string.
+// Trim removes all comments and whitespace from s.
+//
+// Comments start with // and run until the end of the line.
+// Whitespace is the same set as \s in regexp: [\t\n\f\r ].
+//
+// Some parts of the pattern are protected:
+//
+//   - \Q...\E quoted text is kept verbatim, including whitespace and //.
+//   - Escaped characters are kept, e.g. \/\/ is not a comment.
+//   - An escaped whitespace character is kept as an explicit escape,
+//     e.g. `\ ` (backslash space) becomes \x20 and backslash tab becomes \t.
 //
 // Trim is a helper function and would normally not be public,
 // but it is also helpful if you don't want to build whole grammars,
 // but just want to remove whitespace and comments from patterns.
 func Trim(s string) string {
-	s = rxComment.ReplaceAllString(s, "")
-	s = rxSpaces.ReplaceAllString(s, "")
+	var b strings.Builder
+	b.Grow(len(s))
 
-	return s
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+
+		switch {
+		case c == '\\' && i+1 < len(s):
+			next := s[i+1]
+			i++
+
+			switch {
+			case next == 'Q':
+				// copy \Q...\E verbatim, a missing \E quotes until the end
+				end := strings.Index(s[i+1:], `\E`)
+				if end < 0 {
+					b.WriteString(s[i-1:])
+					return b.String()
+				}
+				b.WriteString(s[i-1 : i+1+end+2])
+				i += end + 2
+			case isSpace(next):
+				b.WriteString(escapeSpace(next))
+			default:
+				b.WriteByte(c)
+				b.WriteByte(next)
+			}
+
+		case c == '/' && i+1 < len(s) && s[i+1] == '/':
+			// skip comment until end of line, keep the newline for the next round
+			end := strings.IndexByte(s[i:], '\n')
+			if end < 0 {
+				return b.String()
+			}
+			i += end - 1
+
+		case isSpace(c):
+			// skip whitespace
+
+		default:
+			b.WriteByte(c)
+		}
+	}
+
+	return b.String()
+}
+
+// isSpace reports whether c is in the same set as \s in regexp.
+func isSpace(c byte) bool {
+	switch c {
+	case ' ', '\t', '\n', '\f', '\r':
+		return true
+	}
+	return false
+}
+
+// escapeSpace returns the regexp escape sequence for the whitespace char c.
+func escapeSpace(c byte) string {
+	switch c {
+	case '\t':
+		return `\t`
+	case '\n':
+		return `\n`
+	case '\f':
+		return `\f`
+	case '\r':
+		return `\r`
+	default:
+		return `\x20`
+	}
 }
 
 // Grammar is a container for related and maybe dependent rules.
@@ -195,12 +277,12 @@ func (r *rule) compile(replace replaceMap) error {
 		panic("logic error, rule is already compiled")
 	}
 
-	// replace the subrules with their final string
-	s := r.pattern
+	// replace the subrules with their final string, plain text substitution
+	oldnew := make([]string, 0, 2*len(replace))
 	for subrule, final := range replace {
-		rx := regexp.MustCompile(`\Q${` + string(subrule) + `}\E`)
-		s = rx.ReplaceAllLiteralString(s, final)
+		oldnew = append(oldnew, "${"+string(subrule)+"}", final)
 	}
+	s := strings.NewReplacer(oldnew...).Replace(r.pattern)
 	r.final = s
 
 	var err error
