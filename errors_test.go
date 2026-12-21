@@ -93,6 +93,26 @@ func TestErrorsIs(t *testing.T) {
 			want: grammar.ErrCompiled,
 		},
 		{
+			name: "Pattern before compile",
+			run: func() error {
+				g := grammar.New("G")
+				_ = g.Add("A", `x`)
+				_, err := g.Pattern("A")
+				return err
+			},
+			want: grammar.ErrNotCompiled,
+		},
+		{
+			name: "missing rule in Pattern",
+			run: func() error {
+				g := grammar.New("G")
+				_ = g.Compile()
+				_, err := g.Pattern("A")
+				return err
+			},
+			want: grammar.ErrMissing,
+		},
+		{
 			name: "Rx before compile",
 			run: func() error {
 				g := grammar.New("G")
@@ -201,6 +221,58 @@ func TestRegexpErrorDeterministic(t *testing.T) {
 		err := g.Compile()
 		if err == nil || err.Error() != want {
 			t.Fatalf("want: %s, got: %v", want, err)
+		}
+	}
+}
+
+func TestMustRxPanics(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		compile bool
+	}{
+		{"missing rule", true},
+		{"not compiled", false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			g := grammar.New("G")
+			checkErr(t, g.Add("A", `x`))
+			if tc.compile {
+				checkErr(t, g.Compile())
+			}
+
+			defer func() {
+				if recover() == nil {
+					t.Error("expected panic")
+				}
+			}()
+
+			name := "A"
+			if tc.compile {
+				name = "MISSING"
+			}
+			_ = g.MustRx(name)
+		})
+	}
+}
+
+func TestPatternEqualsRx(t *testing.T) {
+	t.Parallel()
+	g := grammar.New("G")
+	checkErr(t, g.Add("A", `a | b`))
+	checkErr(t, g.Add("B", `^ (?: ${A} )+ $`))
+	checkErr(t, g.Compile())
+
+	for _, name := range []string{"A", "B"} {
+		pattern, err := g.Pattern(name)
+		checkErr(t, err)
+
+		if rx := g.MustRx(name); rx.String() != pattern {
+			t.Errorf("rule %s: Pattern %q != Rx %q", name, pattern, rx)
 		}
 	}
 }

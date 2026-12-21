@@ -102,3 +102,59 @@ func ExampleGrammar_AddVerbatim() {
 	// ^\S+\s+"GET https?://[^ "]+ HTTP/1\.[01]"\s+\d{3}$
 	// true
 }
+
+func ExampleGrammar_MustRx() {
+	g := grammar.New("example_must")
+
+	if err := g.Add("NUM", `\d+`); err != nil {
+		log.Fatal(err)
+	}
+
+	if err := g.Add("RANGE", `^ ${NUM} - ${NUM} $ // e.g. 1-42`); err != nil {
+		log.Fatal(err)
+	}
+
+	if err := g.Compile(); err != nil {
+		log.Fatal(err)
+	}
+
+	// MustRx panics on error, e.g. for a misspelled rule name
+	rx := g.MustRx("RANGE")
+
+	fmt.Println(rx.MatchString("1-42"))
+	fmt.Println(rx.MatchString("1-"))
+
+	// Output:
+	// true
+	// false
+}
+
+func ExampleGrammar_Pattern() {
+	g := grammar.New("example_pattern")
+
+	if err := g.Add("HEX", `[0-9a-f]`); err != nil {
+		log.Fatal(err)
+	}
+
+	if err := g.Add("BYTE", `${HEX}{2}`); err != nil {
+		log.Fatal(err)
+	}
+
+	if err := g.Add("MAC", `^ ${BYTE} (?: : ${BYTE} ){5} $`); err != nil {
+		log.Fatal(err)
+	}
+
+	if err := g.Compile(); err != nil {
+		log.Fatal(err)
+	}
+
+	pattern, err := g.Pattern("MAC")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	fmt.Println(pattern)
+
+	// Output:
+	// ^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$
+}
