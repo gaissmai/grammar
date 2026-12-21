@@ -41,18 +41,37 @@ package grammar
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 )
 
+// Errors returned by the methods of Grammar, wrapped with the names of
+// the grammar, the rule and the subrule. Test for them with errors.Is.
 var (
-	errMissing     = errors.New("is missing")
-	errInvalid     = errors.New("is invalid")
-	errDuplicate   = errors.New("is duplicate")
-	errSelfRef     = errors.New("is self referencing")
-	errCyclic      = errors.New("has cyclic reference")
-	errCompiled    = errors.New("is already compiled")
-	errNotCompiled = errors.New("is not compiled")
+	// ErrMissing is returned if a rule or a subrule is not in the grammar.
+	ErrMissing = errors.New("is missing")
+
+	// ErrInvalid is returned for an invalid rule or subrule name.
+	ErrInvalid = errors.New("is invalid")
+
+	// ErrDuplicate is returned if a rule with the same name is already added.
+	ErrDuplicate = errors.New("is duplicate")
+
+	// ErrSelfRef is returned if a rule uses itself as subrule.
+	ErrSelfRef = errors.New("is self referencing")
+
+	// ErrCyclic is returned if the rules have a cyclic dependency,
+	// the error message shows the cycle as path, e.g. A -> B -> A.
+	ErrCyclic = errors.New("has cyclic reference")
+
+	// ErrCompiled is returned by Add, AddVerbatim and Compile
+	// if the grammar is already compiled.
+	ErrCompiled = errors.New("is already compiled")
+
+	// ErrNotCompiled is returned by Rx if the grammar is not compiled.
+	ErrNotCompiled = errors.New("is not compiled")
 )
 
 // Make rule names type safe, too many strings on the road.
@@ -231,15 +250,15 @@ func (g *Grammar) AddVerbatim(name string, pattern string) error {
 
 func (g *Grammar) add(ruleName ruleName, pattern string) error {
 	if !ruleName.isValid() {
-		return fmt.Errorf("grammar %q, rulename %q: %w", g.name, ruleName, errInvalid)
+		return fmt.Errorf("grammar %q, rulename %q: %w", g.name, ruleName, ErrInvalid)
 	}
 
 	if g.compiled {
-		return fmt.Errorf("grammar %q, can't add rule %q: %w", g.name, ruleName, errCompiled)
+		return fmt.Errorf("grammar %q, can't add rule %q: %w", g.name, ruleName, ErrCompiled)
 	}
 
 	if _, ok := g.rules[ruleName]; ok {
-		return fmt.Errorf("grammar %q, rule %q: %w", g.name, ruleName, errDuplicate)
+		return fmt.Errorf("grammar %q, rule %q: %w", g.name, ruleName, ErrDuplicate)
 	}
 
 	r := &rule{name: ruleName, pattern: pattern}
@@ -247,11 +266,11 @@ func (g *Grammar) add(ruleName ruleName, pattern string) error {
 	r.subrules = findSubrules(r)
 	for _, subName := range r.subrules {
 		if !subName.isValid() {
-			return fmt.Errorf("grammar %q, rule %q, subrule %q: %w", g.name, ruleName, subName, errInvalid)
+			return fmt.Errorf("grammar %q, rule %q, subrule %q: %w", g.name, ruleName, subName, ErrInvalid)
 		}
 
 		if subName == r.name {
-			return fmt.Errorf("grammar %q, rule %q: %w", g.name, ruleName, errSelfRef)
+			return fmt.Errorf("grammar %q, rule %q: %w", g.name, ruleName, ErrSelfRef)
 		}
 	}
 
@@ -260,17 +279,24 @@ func (g *Grammar) add(ruleName ruleName, pattern string) error {
 	return nil
 }
 
+// sortedNames returns the rule names in sorted order.
+func (g *Grammar) sortedNames() []ruleName {
+	return slices.Sorted(maps.Keys(g.rules))
+}
+
 // Compile all rules in grammar. Resolve dependencies, interpolate strings and compile all rules to regexp.
 func (g *Grammar) Compile() error {
 	if g.compiled {
-		return fmt.Errorf("grammar %q: %w", g.name, errCompiled)
+		return fmt.Errorf("grammar %q: %w", g.name, ErrCompiled)
 	}
 
-	// for all rules check if subrules exists in grammar
-	for _, rule := range g.rules {
+	// for all rules check if subrules exists in grammar,
+	// in sorted order for deterministic error messages
+	for _, name := range g.sortedNames() {
+		rule := g.rules[name]
 		for _, subName := range rule.subrules {
 			if _, ok := g.rules[subName]; !ok {
-				return fmt.Errorf("grammar %q, rule %q, subrule %q: %w", g.name, rule.name, subName, errMissing)
+				return fmt.Errorf("grammar %q, rule %q, subrule %q: %w", g.name, rule.name, subName, ErrMissing)
 			}
 		}
 	}
@@ -329,11 +355,11 @@ func (r *rule) compile(replace replaceMap) error {
 func (g *Grammar) Rx(name string) (*regexp.Regexp, error) {
 	r, ok := g.rules[ruleName(name)]
 	if !ok {
-		return nil, fmt.Errorf("grammar %q, rule %q: %w", g.name, name, errMissing)
+		return nil, fmt.Errorf("grammar %q, rule %q: %w", g.name, name, ErrMissing)
 	}
 
 	if !g.compiled {
-		return nil, fmt.Errorf("grammar %q: %w", g.name, errNotCompiled)
+		return nil, fmt.Errorf("grammar %q: %w", g.name, ErrNotCompiled)
 	}
 
 	return r.rx, nil
