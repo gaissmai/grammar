@@ -34,7 +34,14 @@ This regex matches number of the form `1.2e+42, .3, 11, 42., 3.1415,...`.
     (?: [eE] [+-]? \d+ )?  // finally, optionally match an exponent
     `
 ```
-This yields `[+-]?(\d+\.\d+|\d+\.|\.\d+|\d+)([eE][+-]?\d+)?` but is much more readable. 
+This yields `[+-]?(?:\d+\.\d+|\d+\.|\.\d+|\d+)(?:[eE][+-]?\d+)?` but is much more readable.
+
+Everything from `//` up to the end of the line is a comment, all whitespace is removed.
+Some parts are protected:
+
+* Text quoted with `\Q...\E` is kept verbatim, including whitespace and `//`.
+* Escaped characters are kept, so write `\/\/` if you need two slashes, e.g. `https?:\/\/`.
+* An escaped whitespace character stays a whitespace: `\ ` (backslash space) becomes `\x20`.
 
 ### Regex Interpolation
 Complex rules can be comprised of simpler subrules using string interpolation.
@@ -45,10 +52,29 @@ that matches many numbers using the following snippet:
      ^                  // 1.23   3.1415 0.5E3 ...
        ${NUMBER}        // start with number
        (?:
-         \s+ ${NUMBER}  // followed by one ore more numbers, separated by whitespace(s)
+         \s+ ${NUMBER}  // followed by one or more numbers, separated by whitespace(s)
        )+
     $
 ```
+
+The interpolation is a plain text substitution, like a macro. If a subrule
+must act as a unit, group it with `(?:...)`, either in the subrule itself or
+at the place of use:
+
+| subrule `A`  | rule           | result          |                                  |
+|--------------|----------------|-----------------|----------------------------------|
+| `a\|b`       | `^${A}$`       | `^a\|b$`        | wrong, matches also `xxb`        |
+| `(?:a\|b)`   | `^${A}$`       | `^(?:a\|b)$`    | ok, grouped in the subrule       |
+| `a\|b`       | `^(?:${A})$`   | `^(?:a\|b)$`    | ok, grouped at the place of use  |
+| `ab`         | `^${A}+$`      | `^ab+$`         | wrong, `+` applies only to `b`   |
+| `a-f`        | `^[${A}]+$`    | `^[a-f]+$`      | ok, fragment of a char class     |
+
+A `\Q` in a subrule must be closed with `\E`, otherwise it quotes the rest
+of the rule: with `A` = `\Qa.b` the rule `^${A}x$` becomes `^\Qa.bx$`.
+
+Placeholders are replaced everywhere, also inside `\Q...\E`: with `A` = `a`
+the rule `\Q${A}\E` becomes `\Qa\E`. For a literal `${X}` write `\$\{X\}`
+outside of `\Q...\E`, this is not taken as a placeholder.
 
 Any number of rules can be added to a grammar, dependent or independent,
 as long as there are no cyclic dependencies.

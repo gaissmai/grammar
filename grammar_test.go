@@ -28,6 +28,61 @@ func TestTrim(t *testing.T) {
       `,
 			want: "foobartazasdf$42",
 		},
+		{
+			name:  "escaped slashes are no comment",
+			input: `https?: \/\/ [a-z]+ // host`,
+			want:  `https?:\/\/[a-z]+`,
+		},
+		{
+			name:  "escaped space",
+			input: `foo \  bar`,
+			want:  `foo\x20bar`,
+		},
+		{
+			name:  "escaped space must not glue to next char",
+			input: `a\ d`,
+			want:  `a\x20d`,
+		},
+		{
+			name:  "escaped tab",
+			input: "a\\\tb",
+			want:  `a\tb`,
+		},
+		{
+			name:  "all escaped whitespace chars",
+			input: "\\ \\\t\\\n\\\f\\\r",
+			want:  `\x20\t\n\f\r`,
+		},
+		{
+			name:  "escaped backslash before space",
+			input: `a\\ b`,
+			want:  `a\\b`,
+		},
+		{
+			name:  "quoted text is verbatim",
+			input: `^ \Q a // b \E $ // comment`,
+			want:  `^\Q a // b \E$`,
+		},
+		{
+			name:  "quoted text without end",
+			input: `^ \Q a // b `,
+			want:  `^\Q a // b `,
+		},
+		{
+			name:  "trailing backslash",
+			input: `a \`,
+			want:  `a\`,
+		},
+		{
+			name:  "comment at end without newline",
+			input: `a // b`,
+			want:  `a`,
+		},
+		{
+			name:  "whitespace in char class is removed",
+			input: `[[:xdigit:] :]`,
+			want:  `[[:xdigit:]:]`,
+		},
 	}
 
 	for _, tc := range tests {
@@ -251,6 +306,152 @@ func TestIP(t *testing.T) {
 
 	if want != got {
 		t.Errorf("minimalistic IP rules\nwant: %s\ngot: %s\n", want, got)
+	}
+}
+
+func TestInterpolationPlain(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name    string
+		sub     string
+		rule    string
+		match   []string
+		nomatch []string
+		wantRx  string
+	}{
+		{
+			name:    "alternation, plain text substitution",
+			sub:     `a | b`,
+			rule:    `^ ${SUB} $`,
+			match:   []string{"a", "b", "xxb", "axx"},
+			nomatch: []string{"x"},
+			wantRx:  `^a|b$`,
+		},
+		{
+			name:    "alternation, grouped in subrule",
+			sub:     `(?: a | b )`,
+			rule:    `^ ${SUB} $`,
+			match:   []string{"a", "b"},
+			nomatch: []string{"ab", "xxb", "axx"},
+			wantRx:  `^(?:a|b)$`,
+		},
+		{
+			name:    "alternation, grouped at place of use",
+			sub:     `a | b`,
+			rule:    `^ (?: ${SUB} ) $`,
+			match:   []string{"a", "b"},
+			nomatch: []string{"ab", "xxb", "axx"},
+			wantRx:  `^(?:a|b)$`,
+		},
+		{
+			name:    "quantifier, grouped at place of use",
+			sub:     `ab`,
+			rule:    `^ (?: ${SUB} )+ $`,
+			match:   []string{"ab", "abab"},
+			nomatch: []string{"abb", "a"},
+			wantRx:  `^(?:ab)+$`,
+		},
+		{
+			name:    "fragment of a char class",
+			sub:     `a-f`,
+			rule:    `^ [${SUB}]+ $`,
+			match:   []string{"a", "cafe"},
+			nomatch: []string{"?:", "x"},
+			wantRx:  `^[a-f]+$`,
+		},
+		{
+			name:    "inside quoted text",
+			sub:     `a`,
+			rule:    `^ \Q${SUB}\E $`,
+			match:   []string{"a"},
+			nomatch: []string{"(?:a)"},
+			wantRx:  `^\Qa\E$`,
+		},
+		{
+			name:    "unterminated quote in subrule quotes the rest",
+			sub:     `\Qa.b`,
+			rule:    `^ ${SUB} x $`,
+			match:   []string{"a.bx$"},
+			nomatch: []string{"a.bx", "axbx"},
+			wantRx:  `^\Qa.bx$`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			g := grammar.New("TEST")
+			checkErr(t, g.Add("SUB", tc.sub))
+			checkErr(t, g.Add("RULE", tc.rule))
+			checkErr(t, g.Compile())
+
+			rx, err := g.Rx("RULE")
+			checkErr(t, err)
+
+			if rx.String() != tc.wantRx {
+				t.Errorf("want: %s, got: %s", tc.wantRx, rx)
+			}
+
+			for _, s := range tc.match {
+				if !rx.MatchString(s) {
+					t.Errorf("%s should match %q", rx, s)
+				}
+			}
+
+			for _, s := range tc.nomatch {
+				if rx.MatchString(s) {
+					t.Errorf("%s should not match %q", rx, s)
+				}
+			}
+		})
+	}
+}
+
+func TestLiteralPlaceholder(t *testing.T) {
+	t.Parallel()
+
+	// an escaped placeholder is no subrule, Compile must not miss it
+	g := grammar.New("TEST")
+	checkErr(t, g.Add("RULE", `^ \$\{X\} $`))
+	checkErr(t, g.Compile())
+
+	rx, err := g.Rx("RULE")
+	checkErr(t, err)
+
+	if want := `^\$\{X\}$`; rx.String() != want {
+		t.Errorf("want: %s, got: %s", want, rx)
+	}
+
+	if !rx.MatchString("${X}") {
+		t.Errorf("%s should match %q", rx, "${X}")
+	}
+}
+
+func TestQuotedPlaceholderIsReplaced(t *testing.T) {
+	t.Parallel()
+
+	// placeholders inside \Q...\E are subrules, too
+	g := grammar.New("TEST")
+	checkErr(t, g.Add("RULE", `^ \Q// ${MISSING}\E $`))
+
+	if err := g.Compile(); err == nil {
+		t.Error("expected error, missing subrule inside \\Q...\\E")
+	}
+}
+
+func TestInterpolationSimilarNames(t *testing.T) {
+	t.Parallel()
+	g := grammar.New("TEST")
+	checkErr(t, g.Add("A", `x`))
+	checkErr(t, g.Add("AB", `y`))
+	checkErr(t, g.Add("RULE", `${AB}${A}${AB}`))
+	checkErr(t, g.Compile())
+
+	rx, err := g.Rx("RULE")
+	checkErr(t, err)
+
+	if want := `yxy`; rx.String() != want {
+		t.Errorf("want: %s, got: %s", want, rx)
 	}
 }
 
