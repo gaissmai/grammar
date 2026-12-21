@@ -63,7 +63,8 @@
 // the dependencies and compiles all rules, every rule must be a valid
 // regexp by itself. [Grammar.Rx] and [Grammar.MustRx] return the compiled
 // regexp of a rule, [Grammar.Pattern] its final pattern string. After
-// Compile the grammar is read-only and safe for concurrent use.
+// Compile the grammar is read-only and safe for concurrent use. Compile
+// must be called exactly once, adding rules or compiling again panics.
 //
 // # Errors
 //

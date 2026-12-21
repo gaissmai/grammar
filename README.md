@@ -93,7 +93,9 @@ The error handling of `Add` is left out for brevity, see the
 Rule names are identifiers like `NUMBER` or `ipv4_octet`. Any number of rules
 can be added, dependent or independent, as long as there are no cyclic
 dependencies. After `Compile` the grammar is read-only and safe for
-concurrent use.
+concurrent use. `Compile` must be called exactly once, `Add`, `AddVerbatim` or
+a second `Compile` after `Compile` are logic errors and panic, also after a
+failed `Compile`. Fix the rules in the source code instead.
 
 ## Rules in detail
 

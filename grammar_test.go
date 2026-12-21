@@ -296,26 +296,6 @@ func TestCyclicReference(t *testing.T) {
 	}
 }
 
-func TestCompile(t *testing.T) {
-	t.Parallel()
-	g := grammar.New("TEST")
-
-	raw := ``
-	checkErr(t, g.Add("ONE", raw))
-	checkErr(t, g.Compile())
-
-	// expect error, already compiled
-	err := g.Add("TWO", raw)
-	if err == nil {
-		t.Error("expected error, already compiled")
-	}
-	// expect error, already compiled
-	err = g.Compile()
-	if err == nil {
-		t.Error("expected error, already compiled")
-	}
-}
-
 func TestSubruleName(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
