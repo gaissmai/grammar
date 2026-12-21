@@ -1,7 +1,9 @@
 package grammar_test
 
 import (
+	"errors"
 	"regexp"
+	"sync"
 	"testing"
 
 	"github.com/gaissmai/grammar"
@@ -279,7 +281,7 @@ func TestSelfReference(t *testing.T) {
 
 	// expect error
 	if err := g.Add("ONE", raw); err == nil {
-		t.Error("expected error, already compiled")
+		t.Error("expected error, self reference")
 	}
 }
 
@@ -576,5 +578,156 @@ func checkErr(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestZeroValue(t *testing.T) {
+	t.Parallel()
+	var g grammar.Grammar
+	checkErr(t, g.Add("A", `a`))
+	checkErr(t, g.Add("B", `^ ${A}+ $`))
+	checkErr(t, g.Compile())
+
+	if !g.MustRx("B").MatchString("aaa") {
+		t.Error("zero value grammar should work")
+	}
+}
+
+func TestConcurrentRead(t *testing.T) {
+	t.Parallel()
+	g := grammar.New("G")
+	checkErr(t, g.Add("A", `a | b`))
+	checkErr(t, g.Add("B", `^ (?: ${A} )+ $`))
+	checkErr(t, g.Compile())
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 100 {
+				rx, err := g.Rx("B")
+				if err != nil || !rx.MatchString("abba") {
+					t.Error("concurrent Rx failed")
+					return
+				}
+				if _, err := g.Pattern("A"); err != nil {
+					t.Error(err)
+					return
+				}
+				_ = g.MustRx("A").MatchString("a")
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestGotchas(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		sub     string
+		rule    string
+		wantRx  string
+		match   []string
+		nomatch []string
+	}{
+		{
+			name:    "flags in a subrule leak into the parent rule",
+			sub:     `(?i) a`,
+			rule:    `^ ${SUB} b $`,
+			wantRx:  `^(?i)ab$`,
+			match:   []string{"ab", "AB"},
+			nomatch: []string{"ac"},
+		},
+		{
+			name:    "scoped flags stay in the subrule",
+			sub:     `(?i: a )`,
+			rule:    `^ ${SUB} b $`,
+			wantRx:  `^(?i:a)b$`,
+			match:   []string{"ab", "Ab"},
+			nomatch: []string{"AB"},
+		},
+		{
+			name:    "whitespace in a char class is removed",
+			sub:     `[a-z ]`,
+			rule:    `^ ${SUB}+ $`,
+			wantRx:  `^[a-z]+$`,
+			match:   []string{"abc"},
+			nomatch: []string{"a b"},
+		},
+		{
+			name:    "escaped space in a char class is kept",
+			sub:     `[a-z\ ]`,
+			rule:    `^ ${SUB}+ $`,
+			wantRx:  `^[a-z\ ]+$`,
+			match:   []string{"a b"},
+			nomatch: []string{"a-b"},
+		},
+		{
+			name:    "escaped slash in a char class is no comment",
+			sub:     `[^\/]`,
+			rule:    `^ ${SUB}+ $`,
+			wantRx:  `^[^\/]+$`,
+			match:   []string{"abc"},
+			nomatch: []string{"a/b"},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			g := grammar.New("G")
+			checkErr(t, g.Add("SUB", tc.sub))
+			checkErr(t, g.Add("RULE", tc.rule))
+			checkErr(t, g.Compile())
+
+			rx := g.MustRx("RULE")
+			if rx.String() != tc.wantRx {
+				t.Errorf("want: %s, got: %s", tc.wantRx, rx)
+			}
+
+			for _, s := range tc.match {
+				if !rx.MatchString(s) {
+					t.Errorf("%s should match %q", rx, s)
+				}
+			}
+
+			for _, s := range tc.nomatch {
+				if rx.MatchString(s) {
+					t.Errorf("%s should not match %q", rx, s)
+				}
+			}
+		})
+	}
+}
+
+func TestCommentInCharClass(t *testing.T) {
+	t.Parallel()
+
+	// documented trap: // is a comment also inside a char class
+	if got := grammar.Trim(`[^//] x`); got != `[^` {
+		t.Errorf("want: %q, got: %q", `[^`, got)
+	}
+}
+
+func TestPlaceholderWithSpaces(t *testing.T) {
+	t.Parallel()
+
+	// Add trims the spaces, AddVerbatim not
+	g := grammar.New("G")
+	checkErr(t, g.Add("A", `a`))
+	checkErr(t, g.Add("B", `${ A }`))
+	checkErr(t, g.Compile())
+
+	if got := g.MustRx("B").String(); got != `a` {
+		t.Errorf("want: a, got: %s", got)
+	}
+
+	g = grammar.New("G")
+	checkErr(t, g.Add("A", `a`))
+	if err := g.AddVerbatim("B", `${ A }`); !errors.Is(err, grammar.ErrInvalid) {
+		t.Errorf("want ErrInvalid, got: %v", err)
 	}
 }

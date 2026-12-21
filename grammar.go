@@ -30,7 +30,8 @@ var (
 	// the error message shows the cycle as path, e.g. A -> B -> A.
 	ErrCyclic = errors.New("has cyclic reference")
 
-	// ErrNotCompiled is returned by Rx if the grammar is not compiled.
+	// ErrNotCompiled is returned by Rx and Pattern, and is the panic
+	// value of MustRx, if the grammar is not compiled.
 	ErrNotCompiled = errors.New("is not compiled")
 )
 
@@ -61,8 +62,8 @@ type Grammar struct {
 	state state            // building, compiled or failed
 }
 
-// rule is a container for a regexp, based on a raw string, ?trimmed?,
-// parsed and interpolated with regexp strings from other rules in same grammar.
+// rule is a container for a regexp, based on a trimmed or verbatim pattern,
+// interpolated with the final strings of other rules in the same grammar.
 type rule struct {
 	name     string         // give the rule a name
 	subrules []string       // a slice of all ${SUBRULE} the rule depends on
@@ -74,7 +75,8 @@ type rule struct {
 // substitute/interpolate ${SUBRULE} with final string.
 type replaceMap map[string]string
 
-// New initializes a new grammar.
+// New initializes a new grammar, the name is used in error messages.
+// The zero value of Grammar is ready to use, too, with an empty name.
 func New(name string) *Grammar {
 	return &Grammar{
 		name:  name,
@@ -84,6 +86,9 @@ func New(name string) *Grammar {
 
 // Add rule to grammar, returns an error if the rule name is invalid or a
 // rule with the same name already exists. The pattern string gets trimmed.
+//
+// Rule names are ASCII identifiers: a letter or underscore, followed by
+// letters, digits or underscores, e.g. NUMBER or ipv4_octet.
 //
 // Add panics if Compile was already called, this is a logic error.
 func (g *Grammar) Add(name string, pattern string) error {
@@ -111,6 +116,11 @@ func (g *Grammar) AddVerbatim(name string, pattern string) error {
 func (g *Grammar) add(name string, pattern string) error {
 	if g.state != building {
 		panic(fmt.Sprintf("grammar %q: rule %q added after Compile", g.name, name))
+	}
+
+	// the zero value is ready to use
+	if g.rules == nil {
+		g.rules = make(map[string]*rule)
 	}
 
 	if !isValidName(name) {
@@ -152,8 +162,9 @@ func (g *Grammar) sortedNames() []string {
 //
 // Compile must be called exactly once. A second call panics, also after a
 // failed Compile, this is a logic error. After a failed Compile the grammar
-// is unusable: Rx returns ErrNotCompiled and Add panics. Fix the rules in
-// the source code instead.
+// is unusable: Rx and Pattern return ErrNotCompiled for added rules and
+// ErrMissing for unknown names, Add panics. Fix the rules in the source
+// code instead.
 func (g *Grammar) Compile() error {
 	if g.state != building {
 		panic(fmt.Sprintf("grammar %q: Compile called twice", g.name))
@@ -222,6 +233,11 @@ func (r *rule) compile(replace replaceMap) error {
 // Rx returns the compiled regexp for the named rule, or an error
 // wrapping ErrMissing if the rule is not added, or ErrNotCompiled if
 // the grammar is not compiled.
+//
+// The returned regexp is shared by all callers. It is safe for concurrent
+// use, but don't call its Longest method, this would change the rule for
+// all callers and is a data race. Compile your own copy from Pattern
+// instead.
 func (g *Grammar) Rx(name string) (*regexp.Regexp, error) {
 	r, err := g.lookup(name)
 	if err != nil {

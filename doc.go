@@ -57,7 +57,13 @@
 //
 // A named capture group (?P<name>...) in a subrule that is used more than
 // once appears more than once in the result. Go regexp allows this, and
-// [regexp.Regexp.SubexpIndex] returns the leftmost one.
+// [regexp.Regexp.SubexpIndex] returns the leftmost one. Flags like (?i) at
+// the start of a subrule apply to the rest of the parent rule, too, use the
+// scoped form (?i:...).
+//
+// Add removes whitespace also inside character classes, [a-z ] becomes
+// [a-z], write [a-z\ ] instead. And // is a comment also inside a
+// character class, write [^\/] instead of [^//].
 //
 // Any number of rules can be added to a grammar, dependent or independent,
 // as long as there are no cyclic dependencies. [Grammar.Compile] resolves

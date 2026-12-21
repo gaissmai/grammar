@@ -66,12 +66,10 @@ func Trim(s string) string {
 			//
 			// An escaped whitespace is kept, too: regexp takes every
 			// ASCII char that is not a letter or digit after a backslash
-			// as literal, so `\ ` matches a space. Before, the space was
-			// removed and `a\ d` was silently turned into `a\d`.
+			// as literal, so `\ ` matches a space.
 			//
-			// If next is
-			// the first byte of a multi-byte char, the remaining bytes are
-			// copied by the default case.
+			// If next is the first byte of a multi-byte char, the
+			// remaining bytes are copied by the default case.
 			default:
 				b.WriteByte(c)
 				b.WriteByte(next)
