@@ -43,6 +43,20 @@ Some parts are protected:
 * Escaped characters are kept, so write `\/\/` if you need two slashes, e.g. `https?:\/\/`.
 * An escaped whitespace character is kept: `\ ` (backslash space) stays `\ ` and matches a space.
 
+### Verbatim rules
+`AddVerbatim` takes a pattern as is, no comments and whitespace are removed.
+Use it for an existing regexp that should be taken over unchanged, e.g. one
+with many significant spaces or with `//` in URLs, instead of escaping all of
+them for `Add`:
+
+```
+   `"GET https?://[^ "]+ HTTP/1\.[01]"`
+```
+
+For a readable pattern with comments and just a few significant spaces,
+prefer `Add` and escape the spaces with a backslash. Verbatim rules can be
+used as subrules, and `${NAME}` placeholders are interpolated in them, too.
+
 ### Regex Interpolation
 Complex rules can be comprised of simpler subrules using string interpolation.
 For example: Using the above regex as `${NUMBER}`, you can easily assemble a rule

@@ -62,10 +62,27 @@ func ExampleNew() {
 }
 
 func ExampleGrammar_AddVerbatim() {
-	verbatim := `^\QExactly like this!\E$`
-	g := grammar.New("example_raw")
+	// An existing regexp with significant spaces and // in the URL,
+	// taken over unchanged. With Add every space and both slashes
+	// would have to be escaped.
+	request := `"GET https?://[^ "]+ HTTP/1\.[01]"`
 
-	if err := g.AddVerbatim("RAW_RULE", verbatim); err != nil {
+	g := grammar.New("example_verbatim")
+
+	if err := g.AddVerbatim("REQUEST", request); err != nil {
+		log.Fatal(err)
+	}
+
+	// The verbatim rule is used as a subrule in a readable rule.
+	if err := g.Add("LINE", `
+		^
+		  \S+         // client
+		  \s+
+		  ${REQUEST}  // request, verbatim
+		  \s+
+		  \d{3}       // status
+		$
+	`); err != nil {
 		log.Fatal(err)
 	}
 
@@ -73,13 +90,15 @@ func ExampleGrammar_AddVerbatim() {
 		log.Fatal(err)
 	}
 
-	rx, err := g.Rx("RAW_RULE")
+	rx, err := g.Rx("LINE")
 	if err != nil {
 		log.Fatal(err)
 	}
 
 	fmt.Println(rx)
+	fmt.Println(rx.MatchString(`10.0.0.1 "GET https://example.com/a HTTP/1.1" 200`))
 
 	// Output:
-	// ^\QExactly like this!\E$
+	// ^\S+\s+"GET https?://[^ "]+ HTTP/1\.[01]"\s+\d{3}$
+	// true
 }
