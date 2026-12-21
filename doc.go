@@ -5,7 +5,8 @@
 // # Comments and whitespace
 //
 // A rule added with [Grammar.Add] is trimmed with [Trim]: everything from
-// // up to the end of the line is a comment, and all whitespace is removed.
+// // up to the end of the line is a comment, and whitespace is removed.
+// Whitespace is the same set as \s in regexp: space, \t, \n, \f and \r.
 //
 //	`                         // NUMBER: 1.2e+42, .3, 11, 42., 3.1415, ...
 //	  [+-]?                   // first, match an optional sign

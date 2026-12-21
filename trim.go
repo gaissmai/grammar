@@ -14,8 +14,9 @@ import "strings"
 //   - An escaped whitespace character is kept, e.g. `\ ` (backslash space)
 //     stays `\ ` and matches a literal space in regexp.
 //
-// Non-ASCII characters are copied unchanged, Unicode whitespace like
-// U+00A0 (no-break space) is not removed, same as \s in regexp.
+// All other characters are copied unchanged, also the vertical tab \v
+// and Unicode whitespace like U+00A0 (no-break space), \s does not
+// match them either.
 //
 // Trim is a helper function and would normally not be public,
 // but it is also helpful if you don't want to build whole grammars,
