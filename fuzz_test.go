@@ -46,3 +46,30 @@ func FuzzTrim(f *testing.F) {
 		}
 	})
 }
+
+func FuzzAdd(f *testing.F) {
+	for _, seed := range []string{
+		`^ ${A} $`, `\${A}`, `\\${A}`, `a${}b`, `${A b`, `${A{x}`, `${A`,
+		`\$\{A\}`, `\Q${A}\E`, `[${A}]`, `${A}${A}`,
+	} {
+		f.Add(seed)
+	}
+
+	f.Fuzz(func(t *testing.T, s string) {
+		g := grammar.New("G")
+		_ = g.Add("A", `a`)
+
+		// must not panic, errors are fine
+		if g.Add("RULE", s) != nil {
+			return
+		}
+
+		if g.Compile() != nil {
+			return
+		}
+
+		if _, err := g.Pattern("RULE"); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
