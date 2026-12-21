@@ -1,0 +1,206 @@
+package grammar_test
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/gaissmai/grammar"
+)
+
+func TestErrorsIs(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		run  func() error
+		want error
+	}{
+		{
+			name: "invalid rule name",
+			run: func() error {
+				return grammar.New("G").Add("1digit", `x`)
+			},
+			want: grammar.ErrInvalid,
+		},
+		{
+			name: "invalid subrule name",
+			run: func() error {
+				return grammar.New("G").Add("A", `${1digit}`)
+			},
+			want: grammar.ErrInvalid,
+		},
+		{
+			name: "duplicate rule",
+			run: func() error {
+				g := grammar.New("G")
+				_ = g.Add("A", `x`)
+				return g.Add("A", `y`)
+			},
+			want: grammar.ErrDuplicate,
+		},
+		{
+			name: "self reference",
+			run: func() error {
+				return grammar.New("G").Add("A", `${A}`)
+			},
+			want: grammar.ErrSelfRef,
+		},
+		{
+			name: "missing subrule",
+			run: func() error {
+				g := grammar.New("G")
+				_ = g.Add("A", `${B}`)
+				return g.Compile()
+			},
+			want: grammar.ErrMissing,
+		},
+		{
+			name: "missing rule in Rx",
+			run: func() error {
+				g := grammar.New("G")
+				_ = g.Compile()
+				_, err := g.Rx("A")
+				return err
+			},
+			want: grammar.ErrMissing,
+		},
+		{
+			name: "cyclic reference",
+			run: func() error {
+				g := grammar.New("G")
+				_ = g.Add("A", `${B}`)
+				_ = g.Add("B", `${A}`)
+				return g.Compile()
+			},
+			want: grammar.ErrCyclic,
+		},
+		{
+			name: "add after compile",
+			run: func() error {
+				g := grammar.New("G")
+				_ = g.Compile()
+				return g.Add("A", `x`)
+			},
+			want: grammar.ErrCompiled,
+		},
+		{
+			name: "compile twice",
+			run: func() error {
+				g := grammar.New("G")
+				_ = g.Compile()
+				return g.Compile()
+			},
+			want: grammar.ErrCompiled,
+		},
+		{
+			name: "Rx before compile",
+			run: func() error {
+				g := grammar.New("G")
+				_ = g.Add("A", `x`)
+				_, err := g.Rx("A")
+				return err
+			},
+			want: grammar.ErrNotCompiled,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			err := tc.run()
+			if !errors.Is(err, tc.want) {
+				t.Errorf("want errors.Is(err, %v), got: %v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestCyclePath(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		rules map[string]string
+		want  string
+	}{
+		{
+			name:  "two rules",
+			rules: map[string]string{"A": `${B}`, "B": `${A}`},
+			want:  `grammar "G", rules A -> B -> A: has cyclic reference`,
+		},
+		{
+			name: "three rules, the rest is acyclic",
+			rules: map[string]string{
+				"ONE": `${TWO}`, "TWO": `${TRE}`, "TRE": `${ONE}`,
+				"X": `x`, "Y": `${X}`,
+			},
+			want: `grammar "G", rules ONE -> TWO -> TRE -> ONE: has cyclic reference`,
+		},
+		{
+			name: "cycle not at the start of the path",
+			rules: map[string]string{
+				"A": `${B}`, "B": `${C}`, "C": `${D}`, "D": `${B}`,
+			},
+			want: `grammar "G", rules B -> C -> D -> B: has cyclic reference`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			// map iteration order is random, the error must not depend on it
+			for range 20 {
+				g := grammar.New("G")
+				for name, pattern := range tc.rules {
+					checkErr(t, g.Add(name, pattern))
+				}
+
+				err := g.Compile()
+				if err == nil || err.Error() != tc.want {
+					t.Fatalf("want: %s, got: %v", tc.want, err)
+				}
+			}
+		})
+	}
+}
+
+func TestMissingSubruleDeterministic(t *testing.T) {
+	t.Parallel()
+
+	rules := map[string]string{
+		"A": `${OK}`, "B": `${MISS1}`, "C": `${MISS2}`, "OK": `x`,
+	}
+	want := `grammar "G", rule "B", subrule "MISS1": is missing`
+
+	for range 20 {
+		g := grammar.New("G")
+		for name, pattern := range rules {
+			checkErr(t, g.Add(name, pattern))
+		}
+
+		err := g.Compile()
+		if err == nil || err.Error() != want {
+			t.Fatalf("want: %s, got: %v", want, err)
+		}
+	}
+}
+
+func TestRegexpErrorDeterministic(t *testing.T) {
+	t.Parallel()
+
+	rules := map[string]string{"A": `(`, "B": `)`, "C": `x`}
+	want := `grammar "G", regexp compilation of rule "A", error parsing regexp: missing closing ): ` + "`(`"
+
+	for range 20 {
+		g := grammar.New("G")
+		for name, pattern := range rules {
+			checkErr(t, g.Add(name, pattern))
+		}
+
+		err := g.Compile()
+		if err == nil || err.Error() != want {
+			t.Fatalf("want: %s, got: %v", want, err)
+		}
+	}
+}

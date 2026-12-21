@@ -95,6 +95,15 @@ as long as there are no cyclic dependencies.
 
 The package has a very thin API, please see the examples in the documentation.
 
+### Errors
+All errors wrap one of the exported sentinel errors, test for them with
+`errors.Is`, e.g. `errors.Is(err, grammar.ErrCyclic)`. The error messages are
+deterministic, a cyclic dependency is reported as path:
+
+```
+grammar "G", rules ONE -> TWO -> TRE -> ONE: has cyclic reference
+```
+
 ## ATTENTION
 
 The package is already in production use, but the API may still change.

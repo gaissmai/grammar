@@ -1,77 +1,79 @@
 package grammar
 
-import "fmt"
-
-// ##################################################
-// simple toposort algorithm
-// not optimized for memory consumption and CPU time
-// ##################################################
-
-// DAG, nodes have links to other nodes
-
-type (
-	nodes map[ruleName]links
-	links map[ruleName]struct{}
+import (
+	"fmt"
+	"strings"
 )
 
-// toposort returns all dependent rules in topological sort order.
-func (g *Grammar) toposort() ([]ruleName, error) {
-	// fill dag datastruct, nodes with links aka rules with subrules
-	dag := make(nodes)
+// visit states of a rule during the depth-first search
+const (
+	unvisited = iota
+	visiting  // on the current path, seen again means a cycle
+	done      // all subrules resolved
+)
 
-	// for all rules do ...
-	for node, rule := range g.rules {
-		dag[node] = make(links)
-		for _, link := range rule.subrules {
-			dag[node][link] = struct{}{}
+// toposort returns all rules in topological order, subrules first.
+//
+// It is a depth-first search over the rules in sorted order and the
+// subrules in order of appearance, so the result and the errors are
+// deterministic. A cycle is reported as path, e.g. A -> B -> C -> A.
+func (g *Grammar) toposort() ([]ruleName, error) {
+	state := make(map[ruleName]int, len(g.rules))
+	result := make([]ruleName, 0, len(g.rules))
+
+	// path is the stack of rules on the current DFS path
+	var path []ruleName
+
+	var visit func(name ruleName) error
+	visit = func(name ruleName) error {
+		switch state[name] {
+		case done:
+			return nil
+		case visiting:
+			return g.cycleError(path, name)
 		}
+
+		state[name] = visiting
+		path = append(path, name)
+
+		for _, sub := range g.rules[name].subrules {
+			if err := visit(sub); err != nil {
+				return err
+			}
+		}
+
+		path = path[:len(path)-1]
+		state[name] = done
+		result = append(result, name)
+
+		return nil
 	}
 
-	var result []ruleName
-
-	// do til break condition
-	for len(dag) != 0 {
-		nextNodes := nodesWithoutLinks(dag)
-
-		// cyclic dependency!
-		if len(nextNodes) == 0 {
-			// collect remaining rules for error reporting
-			var remaining []ruleName
-			for ruleName := range dag {
-				remaining = append(remaining, ruleName)
-			}
-
-			// unsuccessful return with cyclic dependency error
-			return nil, fmt.Errorf("grammar %q, unresolved rules: %v, %w", g.name, remaining, errCyclic)
-		}
-
-		// handle the next nodes in topo sort order
-		for _, node := range nextNodes {
-			// push terminal node to result
-			result = append(result, node)
-
-			// delete terminal node from topo
-			delete(dag, node)
-
-			// delete terminal nodes from links
-			for _, links := range dag {
-				delete(links, node)
-			}
+	for _, name := range g.sortedNames() {
+		if err := visit(name); err != nil {
+			return nil, err
 		}
 	}
 
 	return result, nil
 }
 
-// nodesWithoutLinks returns terminal nodes.
-func nodesWithoutLinks(topo nodes) []ruleName {
-	var result []ruleName
-
-	for node, links := range topo {
-		if len(links) == 0 {
-			result = append(result, node)
+// cycleError returns ErrCyclic with the cycle as path, from the first
+// occurrence of name on the path back to name, e.g. A -> B -> A.
+func (g *Grammar) cycleError(path []ruleName, name ruleName) error {
+	start := 0
+	for i, n := range path {
+		if n == name {
+			start = i
+			break
 		}
 	}
 
-	return result
+	cycle := make([]string, 0, len(path)-start+1)
+	for _, n := range path[start:] {
+		cycle = append(cycle, string(n))
+	}
+	cycle = append(cycle, string(name))
+
+	return fmt.Errorf("grammar %q, rules %s: %w", g.name, strings.Join(cycle, " -> "), ErrCyclic)
 }
