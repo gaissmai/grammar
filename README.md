@@ -93,6 +93,11 @@ outside of `\Q...\E`, this is not taken as a placeholder.
 Any number of rules can be added to a grammar, dependent or independent,
 as long as there are no cyclic dependencies.
 
+`Compile` resolves the dependencies and compiles all rules, every rule must be a
+valid regexp by itself. `Rx` and `MustRx` return the compiled regexp of a rule,
+`Pattern` its final pattern string. After `Compile` the grammar is read-only and
+safe for concurrent use.
+
 The package has a very thin API, please see the examples in the documentation.
 
 ### Errors

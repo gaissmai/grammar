@@ -60,8 +60,10 @@
 //
 // Any number of rules can be added to a grammar, dependent or independent,
 // as long as there are no cyclic dependencies. [Grammar.Compile] resolves
-// the dependencies and compiles all rules, [Grammar.Rx] returns the
-// compiled regexp of a rule.
+// the dependencies and compiles all rules, every rule must be a valid
+// regexp by itself. [Grammar.Rx] and [Grammar.MustRx] return the compiled
+// regexp of a rule, [Grammar.Pattern] its final pattern string. After
+// Compile the grammar is read-only and safe for concurrent use.
 //
 // # Errors
 //

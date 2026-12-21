@@ -2,6 +2,7 @@ package grammar
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -17,15 +18,15 @@ const (
 // It is a depth-first search over the rules in sorted order and the
 // subrules in order of appearance, so the result and the errors are
 // deterministic. A cycle is reported as path, e.g. A -> B -> C -> A.
-func (g *Grammar) toposort() ([]ruleName, error) {
-	state := make(map[ruleName]int, len(g.rules))
-	result := make([]ruleName, 0, len(g.rules))
+func (g *Grammar) toposort() ([]string, error) {
+	state := make(map[string]int, len(g.rules))
+	result := make([]string, 0, len(g.rules))
 
 	// path is the stack of rules on the current DFS path
-	var path []ruleName
+	var path []string
 
-	var visit func(name ruleName) error
-	visit = func(name ruleName) error {
+	var visit func(name string) error
+	visit = func(name string) error {
 		switch state[name] {
 		case done:
 			return nil
@@ -60,20 +61,9 @@ func (g *Grammar) toposort() ([]ruleName, error) {
 
 // cycleError returns ErrCyclic with the cycle as path, from the first
 // occurrence of name on the path back to name, e.g. A -> B -> A.
-func (g *Grammar) cycleError(path []ruleName, name ruleName) error {
-	start := 0
-	for i, n := range path {
-		if n == name {
-			start = i
-			break
-		}
-	}
-
-	cycle := make([]string, 0, len(path)-start+1)
-	for _, n := range path[start:] {
-		cycle = append(cycle, string(n))
-	}
-	cycle = append(cycle, string(name))
+func (g *Grammar) cycleError(path []string, name string) error {
+	start := max(slices.Index(path, name), 0)
+	cycle := append(slices.Clone(path[start:]), name)
 
 	return fmt.Errorf("grammar %q, rules %s: %w", g.name, strings.Join(cycle, " -> "), ErrCyclic)
 }
