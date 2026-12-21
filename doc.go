@@ -1,0 +1,72 @@
+// Package grammar makes long and convoluted regular expressions easier
+// to handle: rules can contain comments, whitespace and newlines, and
+// complex rules can be assembled from simpler subrules.
+//
+// # Comments and whitespace
+//
+// A rule added with [Grammar.Add] is trimmed with [Trim]: everything from
+// // up to the end of the line is a comment, and all whitespace is removed.
+//
+//	`                         // NUMBER: 1.2e+42, .3, 11, 42., 3.1415, ...
+//	  [+-]?                   // first, match an optional sign
+//	  (?:                     // then match f.p. mantissas or integer:
+//	      \d+ \. \d+          // mantissa of the form a.b
+//	    | \d+ \.              // or mantissa of the form a.
+//	    |     \. \d+          // or mantissa of the form .b
+//	    | \d+                 // or integer of the form a
+//	  )
+//	  (?: [eE] [+-]? \d+ )?   // finally, optionally match an exponent
+//	`
+//
+// results in
+//
+//	[+-]?(?:\d+\.\d+|\d+\.|\.\d+|\d+)(?:[eE][+-]?\d+)?
+//
+// Some parts are protected from trimming: text quoted with \Q...\E is kept
+// verbatim, and escaped characters are kept, so \/\/ is no comment and
+// a backslash space matches a space.
+//
+// [Grammar.AddVerbatim] takes a pattern as is, use it for an existing
+// regexp that should be taken over unchanged.
+//
+// # Interpolation
+//
+// A rule can use other rules of the same grammar as subrules with
+// ${NAME} placeholders. With the rule above as NUMBER:
+//
+//	`
+//	  ^
+//	    ${NUMBER}        // start with a number
+//	    (?:
+//	      \s+ ${NUMBER}  // followed by one or more numbers
+//	    )+
+//	  $
+//	`
+//
+// The interpolation is a plain text substitution, like a macro. Group a
+// subrule with (?:...) if it must act as a unit, either in the subrule
+// itself or at the place of use: with A = `a|b` the rule `^${A}$` becomes
+// `^a|b$`, write A = `(?:a|b)` or `^(?:${A})$` instead. Plain
+// substitution allows subrules as fragments of a character class, e.g.
+// A = `a-f` in `[${A}]`.
+//
+// A \Q in a subrule must be closed with \E, otherwise it quotes the rest
+// of the rule. Placeholders are replaced everywhere, also inside \Q...\E.
+// For a literal ${X} write \$\{X\} outside of \Q...\E.
+//
+// A named capture group (?P<name>...) in a subrule that is used more than
+// once appears more than once in the result. Go regexp allows this, and
+// [regexp.Regexp.SubexpIndex] returns the leftmost one.
+//
+// Any number of rules can be added to a grammar, dependent or independent,
+// as long as there are no cyclic dependencies. [Grammar.Compile] resolves
+// the dependencies and compiles all rules, [Grammar.Rx] returns the
+// compiled regexp of a rule.
+//
+// # Errors
+//
+// All errors wrap one of the exported sentinel errors like [ErrMissing]
+// or [ErrCyclic], test for them with [errors.Is]. The error messages are
+// deterministic, a cyclic dependency is reported as path, e.g.
+// A -> B -> A.
+package grammar

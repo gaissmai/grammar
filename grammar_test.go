@@ -554,6 +554,39 @@ func TestInterpolationSimilarNames(t *testing.T) {
 	}
 }
 
+func TestDuplicateSubrules(t *testing.T) {
+	t.Parallel()
+	g := grammar.New("TEST")
+	checkErr(t, g.Add("A", `x`))
+	checkErr(t, g.Add("B", `y`))
+	checkErr(t, g.Add("RULE", `${A}${B}${A}${A}`))
+	checkErr(t, g.Compile())
+
+	rx, err := g.Rx("RULE")
+	checkErr(t, err)
+
+	if want := `xyxx`; rx.String() != want {
+		t.Errorf("want: %s, got: %s", want, rx)
+	}
+}
+
+func TestDuplicateCaptureNames(t *testing.T) {
+	t.Parallel()
+	g := grammar.New("TEST")
+	checkErr(t, g.Add("NUM", `(?P<num> \d+ )`))
+	checkErr(t, g.Add("PAIR", `^ ${NUM} - ${NUM} $`))
+	checkErr(t, g.Compile())
+
+	rx, err := g.Rx("PAIR")
+	checkErr(t, err)
+
+	// the name appears twice, SubexpIndex returns the leftmost one
+	m := rx.FindStringSubmatch("1-2")
+	if m == nil || m[rx.SubexpIndex("num")] != "1" {
+		t.Errorf("want leftmost submatch %q, got: %v", "1", m)
+	}
+}
+
 func checkErr(t *testing.T, err error) {
 	t.Helper()
 	if err != nil {

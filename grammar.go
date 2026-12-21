@@ -1,41 +1,3 @@
-// Package grammar allows defining regexp rules with comments, whitespace and
-// newlines to make them less dense, and easier to read:
-/*
-  	`                     // a NUMBER
-  	 [+-]?                // first, match an optional sign
-  	 (                    // then match integers or f.p. mantissas:
-  	     \d+\.\d+         // mantissa of the form a.b
-  	    |\d+\.            // mantissa of the form a.
-  	    |\.\d+            // mantissa of the form .b
-  	    |\d+              // integer of the form a
-  	 )
-  	 ( [eE] [+-]? \d+ )?  // finally, optionally match an exponent
-  	`
-
-   result: [+-]?(\d+\.\d+|\d+\.|\.\d+|\d+)([eE][+-]?\d+)?
-
-   Complex rules can be assembled by simpler rules (subrules) using string interpolation.
-
-  	 `
-  	  ^
-  	    ${NUMBER}        // start with number
-  	    (?:              // don't capture
-  	      \s+ ${NUMBER}  // followed by one or more numbers, separated by whitespace
-  	    )+
-  	 $
-  	`
-   The interpolation is a plain text substitution, like a macro.
-   Group a subrule with (?:...) if it must act as a unit, either in the
-   subrule itself or at the place of use: with A = `a|b` the rule `^${A}$`
-   becomes `^a|b$`, write A = `(?:a|b)` or `^(?:${A})$` instead.
-   Plain substitution allows subrules as fragments of a character
-   class, e.g. A = `a-f` in `[${A}]`. A \Q in a subrule must be closed
-   with \E, otherwise it quotes the rest of the rule.
-   Placeholders are replaced everywhere, also inside \Q...\E.
-   For a literal ${X} write \$\{X\} outside of \Q...\E.
-*/
-// Any number of rules can be added to a grammar, dependent or independent,
-// as long as there are no cyclic dependencies.
 package grammar
 
 import (
@@ -365,22 +327,16 @@ func (g *Grammar) Rx(name string) (*regexp.Regexp, error) {
 	return r.rx, nil
 }
 
-// findSubrules is a helper to find all ${RULENAME} in string and returns the slice of ruleNames or nil.
+// findSubrules returns the names of all ${SUBRULE} placeholders in the
+// pattern of r, in order of first appearance and without duplicates.
 func findSubrules(r *rule) []ruleName {
 	var result []ruleName
 
-	for _, matches := range rxGrepSubRuleRelaxed.FindAllStringSubmatch(r.pattern, -1) {
-		for i, captureGroup := range rxGrepSubRuleRelaxed.SubexpNames() {
-			// index 0 is always the empty string
-			if i == 0 {
-				continue
-			}
-
-			if captureGroup != "SUBRULE" {
-				panic("logic error, unexpected named capture group: " + captureGroup)
-			}
-
-			result = append(result, ruleName(matches[i]))
+	idx := rxGrepSubRuleRelaxed.SubexpIndex("SUBRULE")
+	for _, match := range rxGrepSubRuleRelaxed.FindAllStringSubmatch(r.pattern, -1) {
+		name := ruleName(match[idx])
+		if !slices.Contains(result, name) {
+			result = append(result, name)
 		}
 	}
 
