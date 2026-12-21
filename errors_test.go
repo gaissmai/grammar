@@ -75,24 +75,6 @@ func TestErrorsIs(t *testing.T) {
 			want: grammar.ErrCyclic,
 		},
 		{
-			name: "add after compile",
-			run: func() error {
-				g := grammar.New("G")
-				_ = g.Compile()
-				return g.Add("A", `x`)
-			},
-			want: grammar.ErrCompiled,
-		},
-		{
-			name: "compile twice",
-			run: func() error {
-				g := grammar.New("G")
-				_ = g.Compile()
-				return g.Compile()
-			},
-			want: grammar.ErrCompiled,
-		},
-		{
 			name: "Pattern before compile",
 			run: func() error {
 				g := grammar.New("G")
@@ -274,5 +256,84 @@ func TestPatternEqualsRx(t *testing.T) {
 		if rx := g.MustRx(name); rx.String() != pattern {
 			t.Errorf("rule %s: Pattern %q != Rx %q", name, pattern, rx)
 		}
+	}
+}
+
+func TestPanicAfterCompile(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		run  func(g *grammar.Grammar)
+	}{
+		{"Add after Compile", func(g *grammar.Grammar) { _ = g.Add("B", `y`) }},
+		{"AddVerbatim after Compile", func(g *grammar.Grammar) { _ = g.AddVerbatim("B", `y`) }},
+		{"Compile twice", func(g *grammar.Grammar) { _ = g.Compile() }},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			g := grammar.New("G")
+			checkErr(t, g.Add("A", `x`))
+			checkErr(t, g.Compile())
+
+			defer func() {
+				if recover() == nil {
+					t.Error("expected panic")
+				}
+			}()
+
+			tc.run(g)
+		})
+	}
+}
+
+func TestCompileOnlyOnce(t *testing.T) {
+	t.Parallel()
+
+	newFailed := func(t *testing.T) *grammar.Grammar {
+		t.Helper()
+		g := grammar.New("G")
+		checkErr(t, g.Add("A", `a`))
+		checkErr(t, g.Add("B", `( ${A}`))
+
+		if err := g.Compile(); err == nil {
+			t.Fatal("expected regexp error")
+		}
+
+		return g
+	}
+
+	t.Run("Rx after failed Compile", func(t *testing.T) {
+		t.Parallel()
+		g := newFailed(t)
+
+		if _, err := g.Rx("A"); !errors.Is(err, grammar.ErrNotCompiled) {
+			t.Errorf("want ErrNotCompiled, got: %v", err)
+		}
+	})
+
+	tests := []struct {
+		name string
+		run  func(g *grammar.Grammar)
+	}{
+		{"Compile after failed Compile", func(g *grammar.Grammar) { _ = g.Compile() }},
+		{"Add after failed Compile", func(g *grammar.Grammar) { _ = g.Add("C", `c`) }},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			g := newFailed(t)
+
+			defer func() {
+				if recover() == nil {
+					t.Error("expected panic")
+				}
+			}()
+
+			tc.run(g)
+		})
 	}
 }

@@ -28,10 +28,6 @@ var (
 	// the error message shows the cycle as path, e.g. A -> B -> A.
 	ErrCyclic = errors.New("has cyclic reference")
 
-	// ErrCompiled is returned by Add, AddVerbatim and Compile
-	// if the grammar is already compiled.
-	ErrCompiled = errors.New("is already compiled")
-
 	// ErrNotCompiled is returned by Rx if the grammar is not compiled.
 	ErrNotCompiled = errors.New("is not compiled")
 )
@@ -159,6 +155,15 @@ func isSpace(c byte) bool {
 	return false
 }
 
+// state of a grammar, Compile moves it from building to compiled or failed.
+type state uint8
+
+const (
+	building state = iota // rules can be added, Compile not yet called
+	compiled              // Compile succeeded, Rx, MustRx and Pattern work
+	failed                // Compile failed, the grammar is unusable
+)
+
 // Grammar is a container for related and maybe dependent rules.
 // Subrules are string interpolated in other rules before compiling to regexp.
 //
@@ -166,9 +171,9 @@ func isSpace(c byte) bool {
 // successful Compile the grammar is read-only, and Rx, MustRx and
 // Pattern are safe for concurrent use.
 type Grammar struct {
-	name     string           // give the grammar a name
-	rules    map[string]*rule // the map of all rules, the rule name is the key
-	compiled bool             // all dependencies are resolved und all rules are compiled
+	name  string           // give the grammar a name
+	rules map[string]*rule // the map of all rules, the rule name is the key
+	state state            // building, compiled or failed
 }
 
 // rule is a container for a regexp, based on a raw string, ?trimmed?,
@@ -189,8 +194,10 @@ func New(name string) *Grammar {
 	}
 }
 
-// Add rule to grammar, returns error if rule with same name already exists
-// or grammar is already compiled. The pattern string gets trimmed.
+// Add rule to grammar, returns an error if the rule name is invalid or a
+// rule with the same name already exists. The pattern string gets trimmed.
+//
+// Add panics if Compile was already called, this is a logic error.
 func (g *Grammar) Add(name string, pattern string) error {
 	return g.add(name, Trim(pattern))
 }
@@ -207,17 +214,19 @@ func (g *Grammar) Add(name string, pattern string) error {
 //
 // ${NAME} placeholders are interpolated in verbatim rules, too, and
 // a verbatim rule can be used as a subrule in other rules.
+//
+// AddVerbatim panics if Compile was already called, like Add.
 func (g *Grammar) AddVerbatim(name string, pattern string) error {
 	return g.add(name, pattern)
 }
 
 func (g *Grammar) add(name string, pattern string) error {
-	if !isValidName(name) {
-		return fmt.Errorf("grammar %q, rulename %q: %w", g.name, name, ErrInvalid)
+	if g.state != building {
+		panic(fmt.Sprintf("grammar %q: rule %q added after Compile", g.name, name))
 	}
 
-	if g.compiled {
-		return fmt.Errorf("grammar %q, can't add rule %q: %w", g.name, name, ErrCompiled)
+	if !isValidName(name) {
+		return fmt.Errorf("grammar %q, rulename %q: %w", g.name, name, ErrInvalid)
 	}
 
 	if _, ok := g.rules[name]; ok {
@@ -252,10 +261,18 @@ func (g *Grammar) sortedNames() []string {
 // Every rule is compiled on its own, so every rule, also one that is only
 // used as subrule, must be a valid regexp by itself. A fragment like
 // `\d+)` is rejected, even if the rule using it would be valid as a whole.
+//
+// Compile must be called exactly once. A second call panics, also after a
+// failed Compile, this is a logic error. After a failed Compile the grammar
+// is unusable: Rx returns ErrNotCompiled and Add panics. Fix the rules in
+// the source code instead.
 func (g *Grammar) Compile() error {
-	if g.compiled {
-		return fmt.Errorf("grammar %q: %w", g.name, ErrCompiled)
+	if g.state != building {
+		panic(fmt.Sprintf("grammar %q: Compile called twice", g.name))
 	}
+
+	// pessimistic, set to compiled at the very end
+	g.state = failed
 
 	// for all rules check if subrules exists in grammar,
 	// in sorted order for deterministic error messages
@@ -290,17 +307,13 @@ func (g *Grammar) Compile() error {
 		}
 	}
 
-	g.compiled = true
+	g.state = compiled
 
 	return nil
 }
 
 // compile the regexp for rule, but before replace all subrules with their final string.
 func (r *rule) compile(replace replaceMap) error {
-	if r.rx != nil {
-		panic("logic error, rule is already compiled")
-	}
-
 	// replace the subrules with their final string, plain text substitution
 	oldnew := make([]string, 0, 2*len(replace))
 	for subrule, final := range replace {
@@ -361,7 +374,7 @@ func (g *Grammar) lookup(name string) (*rule, error) {
 		return nil, fmt.Errorf("grammar %q, rule %q: %w", g.name, name, ErrMissing)
 	}
 
-	if !g.compiled {
+	if g.state != compiled {
 		return nil, fmt.Errorf("grammar %q: %w", g.name, ErrNotCompiled)
 	}
 
