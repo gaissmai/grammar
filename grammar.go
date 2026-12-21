@@ -213,8 +213,18 @@ func (g *Grammar) Add(name string, pattern string) error {
 	return g.add(ruleName(name), Trim(pattern))
 }
 
-// AddVerbatim is similar to Add, but no trimming takes place.
-// Use this method if whitespace is significant.
+// AddVerbatim is similar to Add, but the pattern is taken as is,
+// no comments and whitespace are removed.
+//
+// Use AddVerbatim for an existing regexp that should be taken over
+// unchanged, e.g. one with many significant spaces or with // in URLs.
+// With Add each of them would have to be escaped as `\ ` or `\/\/`.
+//
+// For a readable pattern with comments and just a few significant
+// spaces, prefer Add and escape the spaces with a backslash.
+//
+// ${NAME} placeholders are interpolated in verbatim rules, too, and
+// a verbatim rule can be used as a subrule in other rules.
 func (g *Grammar) AddVerbatim(name string, pattern string) error {
 	return g.add(ruleName(name), pattern)
 }
