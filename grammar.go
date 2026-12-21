@@ -81,8 +81,11 @@ var (
 //
 //   - \Q...\E quoted text is kept verbatim, including whitespace and //.
 //   - Escaped characters are kept, e.g. \/\/ is not a comment.
-//   - An escaped whitespace character is kept as an explicit escape,
-//     e.g. `\ ` (backslash space) becomes \x20 and backslash tab becomes \t.
+//   - An escaped whitespace character is kept, e.g. `\ ` (backslash space)
+//     stays `\ ` and matches a literal space in regexp.
+//
+// Non-ASCII characters are copied unchanged, Unicode whitespace like
+// U+00A0 (no-break space) is not removed, same as \s in regexp.
 //
 // Trim is a helper function and would normally not be public,
 // but it is also helpful if you don't want to build whole grammars,
@@ -91,42 +94,76 @@ func Trim(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
 
+	// The loop runs over bytes, not runes, and this is safe for UTF-8:
+	// all bytes Trim looks for (backslash, slash, Q, E and the whitespace
+	// set) are ASCII, and in UTF-8 every byte of a multi-byte character
+	// is >= 0x80, so it can never be mistaken for one of them. Multi-byte
+	// characters, and even invalid UTF-8, end up byte by byte in the
+	// default case and are copied unchanged.
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 
 		switch {
+		// A backslash with at least one more byte: an escape sequence.
+		// A trailing backslash at the very end falls through to the
+		// default case and is copied, regexp.Compile reports it later.
 		case c == '\\' && i+1 < len(s):
 			next := s[i+1]
-			i++
+			i++ // consume the escaped byte, i points now to next
 
-			switch {
-			case next == 'Q':
-				// copy \Q...\E verbatim, a missing \E quotes until the end
+			switch next {
+			// \Q starts quoted text, copy everything up to and including
+			// the closing \E verbatim: whitespace, // and even ${NAME}
+			// placeholders inside stay untouched by Trim.
+			case 'Q':
 				end := strings.Index(s[i+1:], `\E`)
+
+				// no \E: like in regexp, \Q quotes until the end of s
 				if end < 0 {
 					b.WriteString(s[i-1:])
 					return b.String()
 				}
+
+				// s[i-1] is the backslash of \Q, s[i+1+end:i+1+end+2] is \E
 				b.WriteString(s[i-1 : i+1+end+2])
+
+				// continue after \E, the loop increment skips the E
 				i += end + 2
-			case isSpace(next):
-				b.WriteString(escapeSpace(next))
+
+			// Every escape is copied as is, e.g. \/ or \$ or \d.
+			// This protects \/\/ from being taken as a comment.
+			//
+			// An escaped whitespace is kept, too: regexp takes every
+			// ASCII char that is not a letter or digit after a backslash
+			// as literal, so `\ ` matches a space. Before, the space was
+			// removed and `a\ d` was silently turned into `a\d`.
+			//
+			// If next is
+			// the first byte of a multi-byte char, the remaining bytes are
+			// copied by the default case.
 			default:
 				b.WriteByte(c)
 				b.WriteByte(next)
 			}
 
+		// Two slashes start a comment, skip until the end of the line.
 		case c == '/' && i+1 < len(s) && s[i+1] == '/':
-			// skip comment until end of line, keep the newline for the next round
 			end := strings.IndexByte(s[i:], '\n')
+
+			// comment in the last line, nothing left to copy
 			if end < 0 {
 				return b.String()
 			}
+
+			// continue at the newline, it is skipped as whitespace
+			// in the next round, the loop increment points i to it
 			i += end - 1
 
+		// Unescaped whitespace outside of \Q...\E is removed.
 		case isSpace(c):
-			// skip whitespace
 
+		// Everything else is copied, this includes all bytes of
+		// non-ASCII characters.
 		default:
 			b.WriteByte(c)
 		}
@@ -142,22 +179,6 @@ func isSpace(c byte) bool {
 		return true
 	}
 	return false
-}
-
-// escapeSpace returns the regexp escape sequence for the whitespace char c.
-func escapeSpace(c byte) string {
-	switch c {
-	case '\t':
-		return `\t`
-	case '\n':
-		return `\n`
-	case '\f':
-		return `\f`
-	case '\r':
-		return `\r`
-	default:
-		return `\x20`
-	}
 }
 
 // Grammar is a container for related and maybe dependent rules.

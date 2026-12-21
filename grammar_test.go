@@ -36,22 +36,22 @@ func TestTrim(t *testing.T) {
 		{
 			name:  "escaped space",
 			input: `foo \  bar`,
-			want:  `foo\x20bar`,
+			want:  `foo\ bar`,
 		},
 		{
 			name:  "escaped space must not glue to next char",
 			input: `a\ d`,
-			want:  `a\x20d`,
+			want:  `a\ d`,
 		},
 		{
 			name:  "escaped tab",
 			input: "a\\\tb",
-			want:  `a\tb`,
+			want:  "a\\\tb",
 		},
 		{
 			name:  "all escaped whitespace chars",
 			input: "\\ \\\t\\\n\\\f\\\r",
-			want:  `\x20\t\n\f\r`,
+			want:  "\\ \\\t\\\n\\\f\\\r",
 		},
 		{
 			name:  "escaped backslash before space",
@@ -93,6 +93,105 @@ func TestTrim(t *testing.T) {
 				t.Errorf("strip: %q, want: %q, got: %q", tc.input, tc.want, got)
 			}
 		})
+	}
+}
+
+func TestTrimUnicode(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name  string
+		input string
+		want  string
+	}{
+		{
+			name:  "multi-byte chars are kept",
+			input: "  \u00e4\u00f6\u00fc \u00df \u20ac  // Umlaute",
+			want:  "\u00e4\u00f6\u00fc\u00df\u20ac",
+		},
+		{
+			name:  "4-byte emoji",
+			input: "a \U0001f600 b",
+			want:  "a\U0001f600b",
+		},
+		{
+			name:  "escaped multi-byte char",
+			input: "\\\u00e4 \\\U0001f600",
+			want:  "\\\u00e4\\\U0001f600",
+		},
+		{
+			name:  "multi-byte chars in quoted text",
+			input: "^ \\Q \u00e4 // \u20ac \\E $",
+			want:  "^\\Q \u00e4 // \u20ac \\E$",
+		},
+		{
+			name:  "multi-byte chars in comment",
+			input: "a // \u00e4 \u20ac \U0001f600\n b",
+			want:  "ab",
+		},
+		{
+			name:  "unicode whitespace is not removed, like \\s in regexp",
+			input: "a\u00a0b\u2003c\u3000d",
+			want:  "a\u00a0b\u2003c\u3000d",
+		},
+		{
+			name:  "invalid UTF-8 is copied unchanged",
+			input: "a \xff\xfe b",
+			want:  "a\xff\xfeb",
+		},
+		{
+			name:  "char class with multi-byte chars",
+			input: "[ \u00e4-\u00fc ]+",
+			want:  "[\u00e4-\u00fc]+",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := grammar.Trim(tc.input)
+			if got != tc.want {
+				t.Errorf("Trim(%q), want: %q, got: %q", tc.input, tc.want, got)
+			}
+		})
+	}
+}
+
+func TestTrimUnicodeMatch(t *testing.T) {
+	t.Parallel()
+	g := grammar.New("TEST")
+	checkErr(t, g.Add("UMLAUT", "[ \u00e4\u00f6\u00fc\u00c4\u00d6\u00dc\u00df ]"))
+	checkErr(t, g.Add("WORD", `^ (?: [a-z] | ${UMLAUT} )+ $ // German word`))
+	checkErr(t, g.Compile())
+
+	rx, err := g.Rx("WORD")
+	checkErr(t, err)
+
+	for _, s := range []string{"stra\u00dfe", "m\u00fcller", "\u00e4\u00f6\u00fc"} {
+		if !rx.MatchString(s) {
+			t.Errorf("%s should match %q", rx, s)
+		}
+	}
+
+	if rx.MatchString("\u20acuro") {
+		t.Errorf("%s should not match %q", rx, "\u20acuro")
+	}
+}
+
+func TestEscapedSpaceMatches(t *testing.T) {
+	t.Parallel()
+	g := grammar.New("TEST")
+	checkErr(t, g.Add("RULE", `^ foo \  bar $ // escaped space is significant`))
+	checkErr(t, g.Compile())
+
+	rx, err := g.Rx("RULE")
+	checkErr(t, err)
+
+	if !rx.MatchString("foo bar") {
+		t.Errorf("%s should match %q", rx, "foo bar")
+	}
+
+	if rx.MatchString("foobar") {
+		t.Errorf("%s should not match %q", rx, "foobar")
 	}
 }
 
