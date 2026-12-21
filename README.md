@@ -1,4 +1,6 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/gaissmai/grammar.svg)](https://pkg.go.dev/github.com/gaissmai/grammar)
+[![CodeRabbit Pull Request Reviews](https://img.shields.io/coderabbit/prs/github/gaissmai/grammar)](https://coderabbit.ai)
+[![Greptile Code Reviews](https://img.shields.io/badge/code_reviews-Greptile-blue)](https://www.greptile.com)
 ![GitHub release (latest SemVer)](https://img.shields.io/github/v/release/gaissmai/grammar)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![CI](https://github.com/gaissmai/grammar/actions/workflows/go.yml/badge.svg)](https://github.com/gaissmai/grammar/actions/workflows/go.yml)
