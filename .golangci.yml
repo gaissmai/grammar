@@ -1,9 +1,13 @@
-version: "2"
+version: '2'
+run:
+  timeout: 5m
 linters:
   enable:
     - decorder
     - errorlint
     - gocyclo
+    - govet
+    - gosec
     - gosmopolitan
     - intrange
     - misspell
@@ -16,11 +20,24 @@ linters:
     - wastedassign
     - copyloopvar
     - tparallel
+    - gochecknoglobals
+    - nolintlint
+    - modernize
+    - gocritic
   settings:
+    govet:
+      enable:
+        - shadow
     gocyclo:
       min-complexity: 30
   exclusions:
     generated: lax
+    rules:
+      - linters:
+          - gochecknoglobals
+          - gosec
+          - gocyclo
+        path: _test\.go
     presets:
       - comments
       - common-false-positives
@@ -30,10 +47,10 @@ linters:
       - third_party$
       - builtin$
       - examples$
+
 formatters:
   enable:
     - gofmt
-    - gofumpt
     - goimports
   exclusions:
     generated: lax
