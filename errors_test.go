@@ -2,6 +2,7 @@ package grammar_test
 
 import (
 	"errors"
+	"regexp/syntax"
 	"testing"
 
 	"github.com/gaissmai/grammar"
@@ -26,6 +27,15 @@ func TestErrorsIs(t *testing.T) {
 			name: "invalid subrule name",
 			run: func() error {
 				return grammar.New("G").Add("A", `${1digit}`)
+			},
+			want: grammar.ErrInvalid,
+		},
+		{
+			name: "invalid regexp",
+			run: func() error {
+				g := grammar.New("G")
+				_ = g.Add("A", `(`)
+				return g.Compile()
 			},
 			want: grammar.ErrInvalid,
 		},
@@ -117,6 +127,26 @@ func TestErrorsIs(t *testing.T) {
 	}
 }
 
+func TestRegexpSyntaxError(t *testing.T) {
+	t.Parallel()
+	g := grammar.New("G")
+	checkErr(t, g.Add("A", `(`))
+
+	err := g.Compile()
+	if !errors.Is(err, grammar.ErrInvalid) {
+		t.Errorf("want errors.Is(err, ErrInvalid), got: %v", err)
+	}
+
+	var serr *syntax.Error
+	if !errors.As(err, &serr) {
+		t.Fatalf("want errors.As(err, *syntax.Error), got: %v", err)
+	}
+
+	if serr.Code != syntax.ErrMissingParen {
+		t.Errorf("want code %q, got: %q", syntax.ErrMissingParen, serr.Code)
+	}
+}
+
 func TestCyclePath(t *testing.T) {
 	t.Parallel()
 
@@ -192,7 +222,7 @@ func TestRegexpErrorDeterministic(t *testing.T) {
 	t.Parallel()
 
 	rules := map[string]string{"A": `(`, "B": `)`, "C": `x`}
-	want := `grammar "G", regexp compilation of rule "A", error parsing regexp: missing closing ): ` + "`(`"
+	want := `grammar "G", rule "A": is invalid, error parsing regexp: missing closing ): ` + "`(`"
 
 	for range 20 {
 		g := grammar.New("G")

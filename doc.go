@@ -69,7 +69,10 @@
 // # Errors
 //
 // All errors wrap one of the exported sentinel errors like [ErrMissing]
-// or [ErrCyclic], test for them with [errors.Is]. The error messages are
+// or [ErrCyclic], test for them with [errors.Is]. A rule that is no valid
+// regexp returns [ErrInvalid] from Compile, the error wraps also the
+// *syntax.Error of package [regexp/syntax], get the details with
+// [errors.As]. The error messages are
 // deterministic, a cyclic dependency is reported as path, e.g.
 // A -> B -> A.
 package grammar
