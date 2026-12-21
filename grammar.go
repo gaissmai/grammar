@@ -15,7 +15,9 @@ var (
 	// ErrMissing is returned if a rule or a subrule is not in the grammar.
 	ErrMissing = errors.New("is missing")
 
-	// ErrInvalid is returned for an invalid rule or subrule name.
+	// ErrInvalid is returned for an invalid rule or subrule name, and by
+	// Compile for a rule that is no valid regexp. In the latter case the
+	// error also wraps the *syntax.Error of package regexp/syntax.
 	ErrInvalid = errors.New("is invalid")
 
 	// ErrDuplicate is returned if a rule with the same name is already added.
@@ -211,7 +213,7 @@ func (r *rule) compile(replace replaceMap) error {
 	var err error
 	r.rx, err = regexp.Compile(r.final)
 	if err != nil {
-		return fmt.Errorf("regexp compilation of rule %q, %w", r.name, err)
+		return fmt.Errorf("rule %q: %w, %w", r.name, ErrInvalid, err)
 	}
 
 	return nil
