@@ -41,7 +41,7 @@ Some parts are protected:
 
 * Text quoted with `\Q...\E` is kept verbatim, including whitespace and `//`.
 * Escaped characters are kept, so write `\/\/` if you need two slashes, e.g. `https?:\/\/`.
-* An escaped whitespace character stays a whitespace: `\ ` (backslash space) becomes `\x20`.
+* An escaped whitespace character is kept: `\ ` (backslash space) stays `\ ` and matches a space.
 
 ### Regex Interpolation
 Complex rules can be comprised of simpler subrules using string interpolation.
