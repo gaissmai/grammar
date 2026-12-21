@@ -53,7 +53,9 @@
 //
 // A \Q in a subrule must be closed with \E, otherwise it quotes the rest
 // of the rule. Placeholders are replaced everywhere, also inside \Q...\E.
-// For a literal ${X} write \$\{X\} outside of \Q...\E.
+// For a literal ${X} write \${X} or \$\{X\} outside of \Q...\E, an
+// escaped $ starts no placeholder. Every other ${ must start a valid
+// placeholder, Add returns ErrInvalid for a broken one like ${} or ${A.
 //
 // A named capture group (?P<name>...) in a subrule that is used more than
 // once appears more than once in the result. Go regexp allows this, and

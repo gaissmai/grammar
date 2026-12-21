@@ -6,7 +6,6 @@ import (
 	"maps"
 	"regexp"
 	"slices"
-	"strings"
 )
 
 // Errors returned by the methods of Grammar, wrapped with the names of
@@ -35,11 +34,8 @@ var (
 	ErrNotCompiled = errors.New("is not compiled")
 )
 
-var (
-	// regexps for interpolation.
-	rxGrepSubRuleRelaxed = regexp.MustCompile(Trim(`\$\{ (?P<SUBRULE> [^{}]+ ) \}`))
-	rxMatchSubRuleStrict = regexp.MustCompile(Trim(`^ [a-zA-Z_] \w* $`))
-)
+// rxMatchSubRuleStrict matches a valid rule name.
+var rxMatchSubRuleStrict = regexp.MustCompile(Trim(`^ [a-zA-Z_] \w* $`))
 
 // state of a grammar, Compile moves it from building to compiled or failed.
 type state uint8
@@ -65,11 +61,12 @@ type Grammar struct {
 // rule is a container for a regexp, based on a trimmed or verbatim pattern,
 // interpolated with the final strings of other rules in the same grammar.
 type rule struct {
-	name     string         // give the rule a name
-	subrules []string       // a slice of all ${SUBRULE} the rule depends on
-	pattern  string         // the input, trimmed or unaltered
-	final    string         // all subrules interpolated
-	rx       *regexp.Regexp // the compiled regexp
+	name         string         // give the rule a name
+	subrules     []string       // a slice of all ${SUBRULE} the rule depends on
+	placeholders []placeholder  // all ${SUBRULE} with their positions in pattern
+	pattern      string         // the input, trimmed or unaltered
+	final        string         // all subrules interpolated
+	rx           *regexp.Regexp // the compiled regexp
 }
 
 // substitute/interpolate ${SUBRULE} with final string.
@@ -131,17 +128,15 @@ func (g *Grammar) add(name string, pattern string) error {
 		return fmt.Errorf("grammar %q, rule %q: %w", g.name, name, ErrDuplicate)
 	}
 
-	r := &rule{name: name, pattern: pattern}
+	phs, err := parsePlaceholders(pattern)
+	if err != nil {
+		return fmt.Errorf("grammar %q, rule %q, %w", g.name, name, err)
+	}
 
-	r.subrules = findSubrules(r)
-	for _, subName := range r.subrules {
-		if !isValidName(subName) {
-			return fmt.Errorf("grammar %q, rule %q, subrule %q: %w", g.name, name, subName, ErrInvalid)
-		}
+	r := &rule{name: name, pattern: pattern, placeholders: phs, subrules: subruleNames(phs)}
 
-		if subName == r.name {
-			return fmt.Errorf("grammar %q, rule %q: %w", g.name, name, ErrSelfRef)
-		}
+	if slices.Contains(r.subrules, name) {
+		return fmt.Errorf("grammar %q, rule %q: %w", g.name, name, ErrSelfRef)
 	}
 
 	g.rules[name] = r
@@ -214,12 +209,7 @@ func (g *Grammar) Compile() error {
 // compile the regexp for rule, but before replace all subrules with their final string.
 func (r *rule) compile(replace replaceMap) error {
 	// replace the subrules with their final string, plain text substitution
-	oldnew := make([]string, 0, 2*len(replace))
-	for subrule, final := range replace {
-		oldnew = append(oldnew, "${"+subrule+"}", final)
-	}
-	s := strings.NewReplacer(oldnew...).Replace(r.pattern)
-	r.final = s
+	r.final = interpolate(r.pattern, r.placeholders, replace)
 
 	var err error
 	r.rx, err = regexp.Compile(r.final)
@@ -288,20 +278,4 @@ func (g *Grammar) lookup(name string) (*rule, error) {
 // isValidName reports whether the rule name adheres to a certain pattern.
 func isValidName(name string) bool {
 	return rxMatchSubRuleStrict.MatchString(name)
-}
-
-// findSubrules returns the names of all ${SUBRULE} placeholders in the
-// pattern of r, in order of first appearance and without duplicates.
-func findSubrules(r *rule) []string {
-	var result []string
-
-	idx := rxGrepSubRuleRelaxed.SubexpIndex("SUBRULE")
-	for _, match := range rxGrepSubRuleRelaxed.FindAllStringSubmatch(r.pattern, -1) {
-		name := match[idx]
-		if !slices.Contains(result, name) {
-			result = append(result, name)
-		}
-	}
-
-	return result
 }
