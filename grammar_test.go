@@ -129,6 +129,11 @@ func TestTrimUnicode(t *testing.T) {
 			want:  "ab",
 		},
 		{
+			name:  "vertical tab is not removed, like \\s in regexp",
+			input: "a\vb c",
+			want:  "a\vbc",
+		},
+		{
 			name:  "unicode whitespace is not removed, like \\s in regexp",
 			input: "a\u00a0b\u2003c\u3000d",
 			want:  "a\u00a0b\u2003c\u3000d",

@@ -102,14 +102,15 @@ failed `Compile`. Fix the rules in the source code instead.
 ### Comments and whitespace
 
 Rules added with `Add` are trimmed: everything from `//` up to the end of the
-line is a comment, and all whitespace is removed. Some parts are protected:
+line is a comment, and whitespace is removed. Whitespace is the same set as
+`\s` in Go regexp: space, `\t`, `\n`, `\f` and `\r`. Some parts are protected:
 
 * Text quoted with `\Q...\E` is kept verbatim, including whitespace and `//`.
 * Escaped characters are kept, so write `\/\/` for two slashes, e.g. `https?:\/\/`.
 * An escaped whitespace is kept: `\ ` (backslash space) matches a space.
 
-Non-ASCII characters are kept unchanged. Unicode whitespace like the
-no-break space is not removed, the same as `\s` in Go regexp.
+All other characters are kept unchanged, also the vertical tab `\v` and
+Unicode whitespace like the no-break space, `\s` does not match them either.
 
 ### Verbatim rules
 
