@@ -31,7 +31,7 @@ func (g *Grammar) toposort() ([]string, error) {
 		case done:
 			return nil
 		case visiting:
-			return g.cycleError(path, name)
+			return cycleError(path, name)
 		}
 
 		state[name] = visiting
@@ -61,9 +61,9 @@ func (g *Grammar) toposort() ([]string, error) {
 
 // cycleError returns ErrCyclic with the cycle as path, from the first
 // occurrence of name on the path back to name, e.g. A -> B -> A.
-func (g *Grammar) cycleError(path []string, name string) error {
+func cycleError(path []string, name string) error {
 	start := max(slices.Index(path, name), 0)
 	cycle := append(slices.Clone(path[start:]), name)
 
-	return fmt.Errorf("%s, rules %s: %w", g.prefix(), strings.Join(cycle, " -> "), ErrCyclic)
+	return fmt.Errorf("grammar: rules %s: %w", strings.Join(cycle, " -> "), ErrCyclic)
 }

@@ -165,7 +165,7 @@ func TestTrimUnicode(t *testing.T) {
 
 func TestTrimUnicodeMatch(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("UMLAUT", "[ \u00e4\u00f6\u00fc\u00c4\u00d6\u00dc\u00df ]"))
 	checkErr(t, g.Add("WORD", `^ (?: [a-z] | ${UMLAUT} )+ $ // German word`))
 	checkErr(t, g.Compile())
@@ -186,7 +186,7 @@ func TestTrimUnicodeMatch(t *testing.T) {
 
 func TestEscapedSpaceMatches(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("RULE", `^ foo \  bar $ // escaped space is significant`))
 	checkErr(t, g.Compile())
 
@@ -204,7 +204,7 @@ func TestEscapedSpaceMatches(t *testing.T) {
 
 func TestAddOneRule(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 
 	raw := `^ .* // test`
 	checkErr(t, g.Add("ONE", raw))
@@ -223,7 +223,7 @@ func TestAddOneRule(t *testing.T) {
 
 func TestAdd(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 
 	raw := `^ .* // test`
 	checkErr(t, g.Add("ONE", raw))
@@ -238,7 +238,7 @@ func TestRegexpCompile(t *testing.T) {
 	t.Parallel()
 	raw := `^ ( ` // <-- missing closing )
 
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("ONE", raw))
 
 	// expect error
@@ -249,7 +249,7 @@ func TestRegexpCompile(t *testing.T) {
 
 func TestMissingRule(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 
 	raw := `interpolate ${TWO} here`
 	checkErr(t, g.Add("ONE", raw))
@@ -275,7 +275,7 @@ func TestMissingRule(t *testing.T) {
 
 func TestSelfReference(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 
 	raw := `interpolate ${ONE} here`
 
@@ -287,7 +287,7 @@ func TestSelfReference(t *testing.T) {
 
 func TestCyclicReference(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 
 	one := `interpolate ${TWO} here`
 	two := `interpolate ${TRE} here`
@@ -317,7 +317,7 @@ func TestSubruleName(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		g := grammar.New("TESTS")
+		g := new(grammar.Grammar)
 
 		t.Run(tc.input, func(t *testing.T) {
 			t.Parallel()
@@ -348,7 +348,7 @@ func TestRuleName(t *testing.T) {
 	}
 
 	for _, tc := range tests {
-		g := grammar.New("TESTS")
+		g := new(grammar.Grammar)
 
 		t.Run(tc.input, func(t *testing.T) {
 			t.Parallel()
@@ -376,7 +376,7 @@ func TestIP(t *testing.T) {
                   ::                                // unspecified IPv6 against all regular rules
               )`
 
-	g := grammar.New("IP")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("LikeIP", rawIP))
 	checkErr(t, g.Add("LikeIPv4", rawIPv4))
 	checkErr(t, g.Add("LikeIPv6", rawIPv6))
@@ -466,7 +466,7 @@ func TestInterpolationPlain(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			g := grammar.New("TEST")
+			g := new(grammar.Grammar)
 			checkErr(t, g.Add("SUB", tc.sub))
 			checkErr(t, g.Add("RULE", tc.rule))
 			checkErr(t, g.Compile())
@@ -497,7 +497,7 @@ func TestLiteralPlaceholder(t *testing.T) {
 	t.Parallel()
 
 	// an escaped placeholder is no subrule, Compile must not miss it
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("RULE", `^ \$\{X\} $`))
 	checkErr(t, g.Compile())
 
@@ -517,7 +517,7 @@ func TestQuotedPlaceholderIsReplaced(t *testing.T) {
 	t.Parallel()
 
 	// placeholders inside \Q...\E are subrules, too
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("RULE", `^ \Q// ${MISSING}\E $`))
 
 	if err := g.Compile(); err == nil {
@@ -527,7 +527,7 @@ func TestQuotedPlaceholderIsReplaced(t *testing.T) {
 
 func TestInterpolationSimilarNames(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("A", `x`))
 	checkErr(t, g.Add("AB", `y`))
 	checkErr(t, g.Add("RULE", `${AB}${A}${AB}`))
@@ -543,7 +543,7 @@ func TestInterpolationSimilarNames(t *testing.T) {
 
 func TestDuplicateSubrules(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("A", `x`))
 	checkErr(t, g.Add("B", `y`))
 	checkErr(t, g.Add("RULE", `${A}${B}${A}${A}`))
@@ -559,7 +559,7 @@ func TestDuplicateSubrules(t *testing.T) {
 
 func TestDuplicateCaptureNames(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("TEST")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("NUM", `(?P<num> \d+ )`))
 	checkErr(t, g.Add("PAIR", `^ ${NUM} - ${NUM} $`))
 	checkErr(t, g.Compile())
@@ -595,7 +595,7 @@ func TestZeroValue(t *testing.T) {
 
 func TestConcurrentRead(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("G")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("A", `a | b`))
 	checkErr(t, g.Add("B", `^ (?: ${A} )+ $`))
 	checkErr(t, g.Compile())
@@ -678,7 +678,7 @@ func TestGotchas(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			g := grammar.New("G")
+			g := new(grammar.Grammar)
 			checkErr(t, g.Add("SUB", tc.sub))
 			checkErr(t, g.Add("RULE", tc.rule))
 			checkErr(t, g.Compile())
@@ -716,7 +716,7 @@ func TestPlaceholderWithSpaces(t *testing.T) {
 	t.Parallel()
 
 	// Add trims the spaces, AddVerbatim not
-	g := grammar.New("G")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("A", `a`))
 	checkErr(t, g.Add("B", `${ A }`))
 	checkErr(t, g.Compile())
@@ -725,7 +725,7 @@ func TestPlaceholderWithSpaces(t *testing.T) {
 		t.Errorf("want: a, got: %s", got)
 	}
 
-	g = grammar.New("G")
+	g = new(grammar.Grammar)
 	checkErr(t, g.Add("A", `a`))
 	if err := g.AddVerbatim("B", `${ A }`); !errors.Is(err, grammar.ErrInvalid) {
 		t.Errorf("want ErrInvalid, got: %v", err)

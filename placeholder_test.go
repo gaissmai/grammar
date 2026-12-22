@@ -52,7 +52,7 @@ func TestEscapedPlaceholder(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			g := grammar.New("G")
+			g := new(grammar.Grammar)
 			checkErr(t, g.Add("A", `d`))
 
 			if tc.verb {
@@ -96,7 +96,7 @@ func TestBrokenPlaceholder(t *testing.T) {
 	} {
 		t.Run(pattern, func(t *testing.T) {
 			t.Parallel()
-			g := grammar.New("G")
+			g := new(grammar.Grammar)
 
 			if err := g.Add("RULE", pattern); !errors.Is(err, grammar.ErrInvalid) {
 				t.Errorf("Add(%q): want ErrInvalid, got: %v", pattern, err)

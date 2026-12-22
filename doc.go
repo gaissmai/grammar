@@ -81,7 +81,8 @@
 // or [ErrCyclic], test for them with [errors.Is]. A rule that is no valid
 // regexp returns [ErrInvalid] from Compile, the error wraps also the
 // *syntax.Error of package [regexp/syntax], get the details with
-// [errors.As]. The error messages are
-// deterministic, a cyclic dependency is reported as path, e.g.
-// A -> B -> A.
+// [errors.As]. The error messages are deterministic and start with
+// "grammar: ", a cyclic dependency is reported as path, e.g. A -> B -> A.
+// A grammar has no name, wrap the error to add the context, e.g.
+// fmt.Errorf("uri: %w", err).
 package grammar
