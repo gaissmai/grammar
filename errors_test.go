@@ -367,3 +367,34 @@ func TestCompileOnlyOnce(t *testing.T) {
 		})
 	}
 }
+
+func TestEmptyGrammarName(t *testing.T) {
+	t.Parallel()
+
+	// the zero value has no name, the messages start with "grammar"
+	var g grammar.Grammar
+	checkErr(t, g.Add("A", `${B}`))
+
+	want := `grammar, rule "A", subrule "B": is missing`
+	if err := g.Compile(); err == nil || err.Error() != want {
+		t.Errorf("want: %s, got: %v", want, err)
+	}
+
+	var g2 grammar.Grammar
+	checkErr(t, g2.Add("A", `${B}`))
+	checkErr(t, g2.Add("B", `${A}`))
+
+	want = `grammar, rules A -> B -> A: has cyclic reference`
+	if err := g2.Compile(); err == nil || err.Error() != want {
+		t.Errorf("want: %s, got: %v", want, err)
+	}
+
+	defer func() {
+		want := `grammar: Compile called twice`
+		if r := recover(); r != want {
+			t.Errorf("want panic: %s, got: %v", want, r)
+		}
+	}()
+
+	_ = g2.Compile()
+}

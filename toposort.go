@@ -65,5 +65,5 @@ func (g *Grammar) cycleError(path []string, name string) error {
 	start := max(slices.Index(path, name), 0)
 	cycle := append(slices.Clone(path[start:]), name)
 
-	return fmt.Errorf("grammar %q, rules %s: %w", g.name, strings.Join(cycle, " -> "), ErrCyclic)
+	return fmt.Errorf("%s, rules %s: %w", g.prefix(), strings.Join(cycle, " -> "), ErrCyclic)
 }
