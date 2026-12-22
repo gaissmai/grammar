@@ -6,6 +6,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // Errors returned by the methods of Grammar, wrapped with the names of
@@ -49,11 +50,14 @@ const (
 // Grammar is a container for related and maybe dependent rules.
 // Subrules are string interpolated in other rules before compiling to regexp.
 //
+// The zero value is ready to use, there is no constructor:
+//
+//	var g grammar.Grammar
+//
 // Add, AddVerbatim and Compile must not be called concurrently. After a
 // successful Compile the grammar is read-only, and Rx, MustRx and
 // Pattern are safe for concurrent use.
 type Grammar struct {
-	name  string           // give the grammar a name
 	rules map[string]*rule // the map of all rules, the rule name is the key
 	state state            // building, compiled or failed
 }
@@ -71,15 +75,6 @@ type rule struct {
 
 // substitute/interpolate ${SUBRULE} with final string.
 type replaceMap map[string]string
-
-// New initializes a new grammar, the name is used in error messages.
-// The zero value of Grammar is ready to use, too, with an empty name.
-func New(name string) *Grammar {
-	return &Grammar{
-		name:  name,
-		rules: make(map[string]*rule),
-	}
-}
 
 // Add rule to grammar, returns an error if the rule name is invalid or a
 // rule with the same name already exists. The pattern string gets trimmed.
@@ -112,7 +107,7 @@ func (g *Grammar) AddVerbatim(name string, pattern string) error {
 
 func (g *Grammar) add(name string, pattern string) error {
 	if g.state != building {
-		panic(fmt.Sprintf("%s: rule %q added after Compile", g.prefix(), name))
+		panic(fmt.Sprintf("grammar: rule %q added after Compile", name))
 	}
 
 	// the zero value is ready to use
@@ -121,37 +116,27 @@ func (g *Grammar) add(name string, pattern string) error {
 	}
 
 	if !isValidName(name) {
-		return fmt.Errorf("%s, rulename %q: %w", g.prefix(), name, ErrInvalid)
+		return fmt.Errorf("grammar: rulename %q: %w", name, ErrInvalid)
 	}
 
 	if _, ok := g.rules[name]; ok {
-		return fmt.Errorf("%s, rule %q: %w", g.prefix(), name, ErrDuplicate)
+		return fmt.Errorf("grammar: rule %q: %w", name, ErrDuplicate)
 	}
 
 	phs, err := parsePlaceholders(pattern)
 	if err != nil {
-		return fmt.Errorf("%s, rule %q, %w", g.prefix(), name, err)
+		return fmt.Errorf("grammar: rule %q, %w", name, err)
 	}
 
 	r := &rule{name: name, pattern: pattern, placeholders: phs, subrules: subruleNames(phs)}
 
 	if slices.Contains(r.subrules, name) {
-		return fmt.Errorf("%s, rule %q: %w", g.prefix(), name, ErrSelfRef)
+		return fmt.Errorf("grammar: rule %q: %w", name, ErrSelfRef)
 	}
 
 	g.rules[name] = r
 
 	return nil
-}
-
-// prefix returns the start of all error and panic messages, the grammar
-// name is left out if empty, e.g. for the zero value.
-func (g *Grammar) prefix() string {
-	if g.name == "" {
-		return "grammar"
-	}
-
-	return fmt.Sprintf("grammar %q", g.name)
 }
 
 // sortedNames returns the rule names in sorted order.
@@ -172,7 +157,7 @@ func (g *Grammar) sortedNames() []string {
 // code instead.
 func (g *Grammar) Compile() error {
 	if g.state != building {
-		panic(fmt.Sprintf("%s: Compile called twice", g.prefix()))
+		panic("grammar: Compile called twice")
 	}
 
 	// pessimistic, set to compiled at the very end
@@ -184,7 +169,7 @@ func (g *Grammar) Compile() error {
 		rule := g.rules[name]
 		for _, subName := range rule.subrules {
 			if _, ok := g.rules[subName]; !ok {
-				return fmt.Errorf("%s, rule %q, subrule %q: %w", g.prefix(), rule.name, subName, ErrMissing)
+				return fmt.Errorf("grammar: rule %q, subrule %q: %w", rule.name, subName, ErrMissing)
 			}
 		}
 	}
@@ -207,7 +192,7 @@ func (g *Grammar) Compile() error {
 
 		// and now replace the subrules and compile the pattern to regexp
 		if err := rule.compile(replace); err != nil {
-			return fmt.Errorf("%s, %w", g.prefix(), err)
+			return fmt.Errorf("grammar: %w", err)
 		}
 	}
 
@@ -252,7 +237,7 @@ func (g *Grammar) Rx(name string) (*regexp.Regexp, error) {
 func (g *Grammar) MustRx(name string) *regexp.Regexp {
 	rx, err := g.Rx(name)
 	if err != nil {
-		panic("grammar: MustRx: " + err.Error())
+		panic(fmt.Sprintf("grammar: MustRx(%q): %s", name, strings.TrimPrefix(err.Error(), "grammar: ")))
 	}
 
 	return rx
@@ -275,11 +260,11 @@ func (g *Grammar) Pattern(name string) (string, error) {
 func (g *Grammar) lookup(name string) (*rule, error) {
 	r, ok := g.rules[name]
 	if !ok {
-		return nil, fmt.Errorf("%s, rule %q: %w", g.prefix(), name, ErrMissing)
+		return nil, fmt.Errorf("grammar: rule %q: %w", name, ErrMissing)
 	}
 
 	if g.state != compiled {
-		return nil, fmt.Errorf("%s: %w", g.prefix(), ErrNotCompiled)
+		return nil, fmt.Errorf("grammar: %w", ErrNotCompiled)
 	}
 
 	return r, nil

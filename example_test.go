@@ -44,7 +44,7 @@ func ExampleNew() {
               $
              `
 	// ... then we create a grammar...
-	g := grammar.New("example_with_interpolation")
+	var g grammar.Grammar
 
 	// ... then we add our rules in any order to it using our placeholders as rulenames.
 	// error handling neglected in this example for better clarity
@@ -67,7 +67,7 @@ func ExampleGrammar_AddVerbatim() {
 	// would have to be escaped.
 	request := `"GET https?://[^ "]+ HTTP/1\.[01]"`
 
-	g := grammar.New("example_verbatim")
+	var g grammar.Grammar
 
 	if err := g.AddVerbatim("REQUEST", request); err != nil {
 		log.Fatal(err)
@@ -104,7 +104,7 @@ func ExampleGrammar_AddVerbatim() {
 }
 
 func ExampleGrammar_MustRx() {
-	g := grammar.New("example_must")
+	var g grammar.Grammar
 
 	if err := g.Add("NUM", `\d+`); err != nil {
 		log.Fatal(err)
@@ -130,7 +130,7 @@ func ExampleGrammar_MustRx() {
 }
 
 func ExampleGrammar_Pattern() {
-	g := grammar.New("example_pattern")
+	var g grammar.Grammar
 
 	if err := g.Add("HEX", `[0-9a-f]`); err != nil {
 		log.Fatal(err)

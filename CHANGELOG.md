@@ -5,12 +5,15 @@ The module is at v0, minor releases may contain breaking changes.
 
 ## [Unreleased]
 
-### Changed
+### Breaking changes
 
-- Error and panic messages of a grammar without name, e.g. the zero value,
-  start with `grammar` instead of `grammar ""`, e.g.
-  `grammar, rule "A", subrule "B": is missing`. With a name the messages
-  are unchanged.
+- The grammar has no name anymore and `New` is removed, use the zero
+  value: `var g grammar.Grammar`. All error and panic messages start with
+  `grammar: `, e.g. `grammar: rule "A", subrule "B": is missing`. Add the
+  context by wrapping the error, e.g. `fmt.Errorf("uri: %w", err)`.
+  `errors.Is` and `errors.As` work as before.
+- The panic message of `MustRx` names the rule, e.g.
+  `grammar: MustRx("X"): rule "X": is missing`.
 
 ## [0.4.1] - 2026-12-21
 

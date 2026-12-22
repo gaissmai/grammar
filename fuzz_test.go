@@ -56,7 +56,7 @@ func FuzzAdd(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, s string) {
-		g := grammar.New("G")
+		g := new(grammar.Grammar)
 		_ = g.Add("A", `a`)
 
 		// must not panic, errors are fine

@@ -38,7 +38,7 @@ import (
 )
 
 func main() {
-	g := grammar.New("numbers")
+	var g grammar.Grammar
 
 	// a single number, e.g. 1.2e+42, .3, 11, 42., 3.1415
 	number := `
@@ -89,7 +89,6 @@ are in the package documentation.
 
 | Function / method                | Description                                                           |
 |----------------------------------|-----------------------------------------------------------------------|
-| `New(name) *Grammar`             | creates a new, empty grammar                                          |
 | `(g) Add(name, pattern)`         | adds a rule, comments and whitespace are removed                      |
 | `(g) AddVerbatim(name, pattern)` | adds a rule, the pattern is taken as is                               |
 | `(g) Compile()`                  | resolves the dependencies and compiles all rules                      |
@@ -101,8 +100,8 @@ are in the package documentation.
 Rule names are ASCII identifiers like `NUMBER` or `ipv4_octet`: a letter or
 underscore, followed by letters, digits or underscores. Any number of rules can
 be added, dependent or independent, as long as there are no cyclic
-dependencies. The zero value of `Grammar` is ready to use, `New` just sets a
-name for the error messages.
+dependencies. The zero value of `Grammar` is ready to use, there is no
+constructor: `var g grammar.Grammar`.
 
 After `Compile` the grammar is read-only and safe for concurrent use.
 `Compile` must be called exactly once, `Add`, `AddVerbatim` or a second
@@ -190,10 +189,20 @@ All errors wrap one of the exported sentinel errors, test for them with
 regexp returns `ErrInvalid` from `Compile`, the error wraps also the
 `*syntax.Error` of `regexp/syntax`, get the details with `errors.As`.
 
-The error messages are deterministic, a cyclic dependency is reported as path:
+The error messages are deterministic and start with `grammar: `, a cyclic
+dependency is reported as path:
 
 ```
-grammar "G", rules ONE -> TWO -> TRE -> ONE: has cyclic reference
+grammar: rules ONE -> TWO -> TRE -> ONE: has cyclic reference
+```
+
+A grammar has no name, add the context yourself if a program has more than
+one grammar:
+
+```go
+if err := g.Compile(); err != nil {
+	return fmt.Errorf("uri: %w", err) // uri: grammar: rule "A", subrule "B": is missing
+}
 ```
 
 ## Compatibility

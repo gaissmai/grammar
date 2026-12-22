@@ -19,21 +19,21 @@ func TestErrorsIs(t *testing.T) {
 		{
 			name: "invalid rule name",
 			run: func() error {
-				return grammar.New("G").Add("1digit", `x`)
+				return new(grammar.Grammar).Add("1digit", `x`)
 			},
 			want: grammar.ErrInvalid,
 		},
 		{
 			name: "invalid subrule name",
 			run: func() error {
-				return grammar.New("G").Add("A", `${1digit}`)
+				return new(grammar.Grammar).Add("A", `${1digit}`)
 			},
 			want: grammar.ErrInvalid,
 		},
 		{
 			name: "invalid regexp",
 			run: func() error {
-				g := grammar.New("G")
+				g := new(grammar.Grammar)
 				_ = g.Add("A", `(`)
 				return g.Compile()
 			},
@@ -42,7 +42,7 @@ func TestErrorsIs(t *testing.T) {
 		{
 			name: "duplicate rule",
 			run: func() error {
-				g := grammar.New("G")
+				g := new(grammar.Grammar)
 				_ = g.Add("A", `x`)
 				return g.Add("A", `y`)
 			},
@@ -51,14 +51,14 @@ func TestErrorsIs(t *testing.T) {
 		{
 			name: "self reference",
 			run: func() error {
-				return grammar.New("G").Add("A", `${A}`)
+				return new(grammar.Grammar).Add("A", `${A}`)
 			},
 			want: grammar.ErrSelfRef,
 		},
 		{
 			name: "missing subrule",
 			run: func() error {
-				g := grammar.New("G")
+				g := new(grammar.Grammar)
 				_ = g.Add("A", `${B}`)
 				return g.Compile()
 			},
@@ -67,7 +67,7 @@ func TestErrorsIs(t *testing.T) {
 		{
 			name: "missing rule in Rx",
 			run: func() error {
-				g := grammar.New("G")
+				g := new(grammar.Grammar)
 				_ = g.Compile()
 				_, err := g.Rx("A")
 				return err
@@ -77,7 +77,7 @@ func TestErrorsIs(t *testing.T) {
 		{
 			name: "cyclic reference",
 			run: func() error {
-				g := grammar.New("G")
+				g := new(grammar.Grammar)
 				_ = g.Add("A", `${B}`)
 				_ = g.Add("B", `${A}`)
 				return g.Compile()
@@ -87,7 +87,7 @@ func TestErrorsIs(t *testing.T) {
 		{
 			name: "Pattern before compile",
 			run: func() error {
-				g := grammar.New("G")
+				g := new(grammar.Grammar)
 				_ = g.Add("A", `x`)
 				_, err := g.Pattern("A")
 				return err
@@ -97,7 +97,7 @@ func TestErrorsIs(t *testing.T) {
 		{
 			name: "missing rule in Pattern",
 			run: func() error {
-				g := grammar.New("G")
+				g := new(grammar.Grammar)
 				_ = g.Compile()
 				_, err := g.Pattern("A")
 				return err
@@ -107,7 +107,7 @@ func TestErrorsIs(t *testing.T) {
 		{
 			name: "Rx before compile",
 			run: func() error {
-				g := grammar.New("G")
+				g := new(grammar.Grammar)
 				_ = g.Add("A", `x`)
 				_, err := g.Rx("A")
 				return err
@@ -129,7 +129,7 @@ func TestErrorsIs(t *testing.T) {
 
 func TestRegexpSyntaxError(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("G")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("A", `(`))
 
 	err := g.Compile()
@@ -158,7 +158,7 @@ func TestCyclePath(t *testing.T) {
 		{
 			name:  "two rules",
 			rules: map[string]string{"A": `${B}`, "B": `${A}`},
-			want:  `grammar "G", rules A -> B -> A: has cyclic reference`,
+			want:  `grammar: rules A -> B -> A: has cyclic reference`,
 		},
 		{
 			name: "three rules, the rest is acyclic",
@@ -166,14 +166,14 @@ func TestCyclePath(t *testing.T) {
 				"ONE": `${TWO}`, "TWO": `${TRE}`, "TRE": `${ONE}`,
 				"X": `x`, "Y": `${X}`,
 			},
-			want: `grammar "G", rules ONE -> TWO -> TRE -> ONE: has cyclic reference`,
+			want: `grammar: rules ONE -> TWO -> TRE -> ONE: has cyclic reference`,
 		},
 		{
 			name: "cycle not at the start of the path",
 			rules: map[string]string{
 				"A": `${B}`, "B": `${C}`, "C": `${D}`, "D": `${B}`,
 			},
-			want: `grammar "G", rules B -> C -> D -> B: has cyclic reference`,
+			want: `grammar: rules B -> C -> D -> B: has cyclic reference`,
 		},
 	}
 
@@ -183,7 +183,7 @@ func TestCyclePath(t *testing.T) {
 
 			// map iteration order is random, the error must not depend on it
 			for range 20 {
-				g := grammar.New("G")
+				g := new(grammar.Grammar)
 				for name, pattern := range tc.rules {
 					checkErr(t, g.Add(name, pattern))
 				}
@@ -203,10 +203,10 @@ func TestMissingSubruleDeterministic(t *testing.T) {
 	rules := map[string]string{
 		"A": `${OK}`, "B": `${MISS1}`, "C": `${MISS2}`, "OK": `x`,
 	}
-	want := `grammar "G", rule "B", subrule "MISS1": is missing`
+	want := `grammar: rule "B", subrule "MISS1": is missing`
 
 	for range 20 {
-		g := grammar.New("G")
+		g := new(grammar.Grammar)
 		for name, pattern := range rules {
 			checkErr(t, g.Add(name, pattern))
 		}
@@ -222,10 +222,10 @@ func TestRegexpErrorDeterministic(t *testing.T) {
 	t.Parallel()
 
 	rules := map[string]string{"A": `(`, "B": `)`, "C": `x`}
-	want := `grammar "G", rule "A": is invalid, error parsing regexp: missing closing ): ` + "`(`"
+	want := `grammar: rule "A": is invalid, error parsing regexp: missing closing ): ` + "`(`"
 
 	for range 20 {
-		g := grammar.New("G")
+		g := new(grammar.Grammar)
 		for name, pattern := range rules {
 			checkErr(t, g.Add(name, pattern))
 		}
@@ -251,7 +251,7 @@ func TestMustRxPanics(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			g := grammar.New("G")
+			g := new(grammar.Grammar)
 			checkErr(t, g.Add("A", `x`))
 			if tc.compile {
 				checkErr(t, g.Compile())
@@ -274,7 +274,7 @@ func TestMustRxPanics(t *testing.T) {
 
 func TestPatternEqualsRx(t *testing.T) {
 	t.Parallel()
-	g := grammar.New("G")
+	g := new(grammar.Grammar)
 	checkErr(t, g.Add("A", `a | b`))
 	checkErr(t, g.Add("B", `^ (?: ${A} )+ $`))
 	checkErr(t, g.Compile())
@@ -304,7 +304,7 @@ func TestPanicAfterCompile(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			g := grammar.New("G")
+			g := new(grammar.Grammar)
 			checkErr(t, g.Add("A", `x`))
 			checkErr(t, g.Compile())
 
@@ -324,7 +324,7 @@ func TestCompileOnlyOnce(t *testing.T) {
 
 	newFailed := func(t *testing.T) *grammar.Grammar {
 		t.Helper()
-		g := grammar.New("G")
+		g := new(grammar.Grammar)
 		checkErr(t, g.Add("A", `a`))
 		checkErr(t, g.Add("B", `( ${A}`))
 
@@ -368,14 +368,14 @@ func TestCompileOnlyOnce(t *testing.T) {
 	}
 }
 
-func TestEmptyGrammarName(t *testing.T) {
+func TestMessages(t *testing.T) {
 	t.Parallel()
 
-	// the zero value has no name, the messages start with "grammar"
+	// all messages start with "grammar: ", the caller adds context
 	var g grammar.Grammar
 	checkErr(t, g.Add("A", `${B}`))
 
-	want := `grammar, rule "A", subrule "B": is missing`
+	want := `grammar: rule "A", subrule "B": is missing`
 	if err := g.Compile(); err == nil || err.Error() != want {
 		t.Errorf("want: %s, got: %v", want, err)
 	}
@@ -384,7 +384,7 @@ func TestEmptyGrammarName(t *testing.T) {
 	checkErr(t, g2.Add("A", `${B}`))
 	checkErr(t, g2.Add("B", `${A}`))
 
-	want = `grammar, rules A -> B -> A: has cyclic reference`
+	want = `grammar: rules A -> B -> A: has cyclic reference`
 	if err := g2.Compile(); err == nil || err.Error() != want {
 		t.Errorf("want: %s, got: %v", want, err)
 	}
@@ -397,4 +397,20 @@ func TestEmptyGrammarName(t *testing.T) {
 	}()
 
 	_ = g2.Compile()
+}
+
+func TestMustRxPanicMessage(t *testing.T) {
+	t.Parallel()
+	var g grammar.Grammar
+	checkErr(t, g.Add("A", `a`))
+	checkErr(t, g.Compile())
+
+	defer func() {
+		want := `grammar: MustRx("X"): rule "X": is missing`
+		if r := recover(); r != want {
+			t.Errorf("want panic: %s, got: %v", want, r)
+		}
+	}()
+
+	_ = g.MustRx("X")
 }
