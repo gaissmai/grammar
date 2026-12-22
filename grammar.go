@@ -9,8 +9,10 @@ import (
 	"strings"
 )
 
-// Errors returned by the methods of Grammar, wrapped with the names of
-// the grammar, the rule and the subrule. Test for them with errors.Is.
+// Errors returned by the methods of Grammar. They are wrapped in messages
+// that start with "grammar: " and name the rule and the subrule, test for
+// them with errors.Is. A grammar has no name, wrap the error to add the
+// context of the caller, e.g. fmt.Errorf("uri: %w", err).
 var (
 	// ErrMissing is returned if a rule or a subrule is not in the grammar.
 	ErrMissing = errors.New("is missing")
