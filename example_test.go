@@ -25,7 +25,7 @@ func ExampleTrim() {
 }
 
 //nolint:errcheck // for example brevity
-func ExampleNew() {
+func ExampleGrammar() {
 	// First we have to define all rules that we'd like to use...
 	number := `                        // rulename: NUMBER
               [+-]?                  // first, match an optional sign
