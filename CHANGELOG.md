@@ -3,7 +3,7 @@
 All notable changes to this module are documented in this file.
 The module is at v0, minor releases may contain breaking changes.
 
-## [Unreleased]
+## [0.5.0] - 2026-12-22
 
 ### Breaking changes
 
@@ -14,6 +14,11 @@ The module is at v0, minor releases may contain breaking changes.
   `errors.Is` and `errors.As` work as before.
 - The panic message of `MustRx` names the rule, e.g.
   `grammar: MustRx("X"): rule "X": is missing`.
+
+### Documentation
+
+- The example of `New` is now the example of the type `Grammar`, and the
+  doc comment of the errors describes the `grammar: ` prefix.
 
 ## [0.4.1] - 2026-12-21
 
