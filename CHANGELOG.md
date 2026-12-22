@@ -3,6 +3,15 @@
 All notable changes to this module are documented in this file.
 The module is at v0, minor releases may contain breaking changes.
 
+## [Unreleased]
+
+### Changed
+
+- Error and panic messages of a grammar without name, e.g. the zero value,
+  start with `grammar` instead of `grammar ""`, e.g.
+  `grammar, rule "A", subrule "B": is missing`. With a name the messages
+  are unchanged.
+
 ## [0.4.1] - 2026-12-21
 
 ### Breaking changes
